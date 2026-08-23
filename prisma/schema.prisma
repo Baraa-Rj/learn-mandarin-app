@@ -1,7 +1,11 @@
 // Prisma schema — Mandarin Fluency Learning System
 // Dev uses SQLite (zero-config, verifiable locally). The same schema targets
 // Postgres in production by swapping the datasource provider + DATABASE_URL.
-// NOTE: full content + learning-state entities are added in Milestone 3.
+//
+// IMPORTANT: SQLite does not support Prisma `enum`s. Enum-like fields are stored
+// as String and validated at the app layer (see src/domain/**/types.ts + zod).
+// Content + learning-state entities (Vocabulary, Character, ReviewCard, ...) are
+// added in Milestone 3+.
 
 generator client {
   provider = "prisma-client-js"
@@ -12,10 +16,110 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Minimal bootstrap model so migrations + client generation work in M1.
-// Expanded into the full data model (User/Profile/Vocabulary/...) in M3.
-model HealthCheck {
-  id        String   @id @default(cuid())
-  ok        Boolean  @default(true)
+// ---------------------------------------------------------------------------
+// Auth (Auth.js). Credentials login uses `passwordHash`; adapter tables kept so
+// OAuth providers can be added later without a schema change.
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  image        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile  Profile?
+  skills   Skill[]
+  accounts Account[]
+  sessions Session[]
+}
+
+model Profile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Onboarding
+  startedFromZero Boolean @default(true)
+  // "supplier_trade" | "travel" | "business" | "media" | "general" (§54,§55)
+  learningGoal    String  @default("general")
+  // Preferred daily session length in minutes: 10 | 20 | 30 | 60 | 90 (§30)
+  dailyMinutes    Int     @default(20)
+  // Pinyin scaffolding (§7): "always" | "on_request" | "never"
+  pinyinMode      String  @default("always")
+
+  // Multi-skill progression (§28) — never a single fluency number (§53).
+  // Each skill level is a 0..100 proficiency estimate.
+  overallLevel       Int @default(0)
+  listeningLevel     Int @default(0)
+  speakingLevel      Int @default(0)
+  readingLevel       Int @default(0)
+  writingLevel       Int @default(0)
+  pronunciationLevel Int @default(0)
+  grammarMastery     Int @default(0)
+
+  // Counters
+  vocabularySize   Int   @default(0)
+  charactersKnown  Int   @default(0)
+  conversationMins Int   @default(0)
+  listeningMins    Int   @default(0)
+  studyStreak      Int   @default(0)
+  lastStudiedOn    DateTime?
+
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Per-user mastery of a named skill area (e.g. "third_tone", "measure_words").
+// Feeds the weakness dashboard (§34) and adaptive planner (§31,§63).
+model Skill {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String // stable slug, e.g. "listening", "third_tone"
+  label     String
+  // "macro" (listening/speaking/...) | "micro" (specific grammar/pronunciation)
+  category  String   @default("macro")
+  score     Int      @default(0) // 0..100
+  attempts  Int      @default(0)
+  correct   Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, key])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
 }

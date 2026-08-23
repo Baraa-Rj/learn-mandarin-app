@@ -18,7 +18,8 @@
       "Bash(grep -qE 'Ready|started server|Local:' __TRACKED_VAR__/dev.log)",
       "Bash(curl -s http://localhost:3000/api/health)",
       "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3000/)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(grep -iE '\\\\.env$|dev\\\\.db')"
     ]
   }
 }
