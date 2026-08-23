@@ -1,0 +1,21 @@
+// Prisma schema — Mandarin Fluency Learning System
+// Dev uses SQLite (zero-config, verifiable locally). The same schema targets
+// Postgres in production by swapping the datasource provider + DATABASE_URL.
+// NOTE: full content + learning-state entities are added in Milestone 3.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Minimal bootstrap model so migrations + client generation work in M1.
+// Expanded into the full data model (User/Profile/Vocabulary/...) in M3.
+model HealthCheck {
+  id        String   @id @default(cuid())
+  ok        Boolean  @default(true)
+  createdAt DateTime @default(now())
+}

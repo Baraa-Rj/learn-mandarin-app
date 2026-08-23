@@ -1,0 +1,6 @@
+-- CreateTable
+CREATE TABLE "HealthCheck" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "ok" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
