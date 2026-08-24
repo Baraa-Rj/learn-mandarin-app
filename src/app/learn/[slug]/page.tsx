@@ -91,12 +91,19 @@ export default async function LessonStudyPage({
         </div>
       )}
 
-      <div className="mt-8 border-t border-[var(--border)] pt-6">
-        <p className="text-sm text-[var(--muted)] mb-3">
-          When you&apos;ve studied these, add them to your spaced-repetition deck.
-          You&apos;ll see them in Review, scheduled by the FSRS algorithm.
+      <div className="mt-8 border-t border-[var(--border)] pt-6 space-y-4">
+        <p className="text-sm text-[var(--muted)]">
+          Progression: study above → <strong>practice</strong> with active recall
+          → add to your spaced-repetition <strong>review</strong> deck (§43).
         </p>
-        <StartReviewsButton lessonId={lesson.id} />
+        <div className="flex flex-wrap items-center gap-3">
+          <StartReviewsButton lessonId={lesson.id} />
+          {lesson.items.some((i) => i.itemType === "vocabulary") && (
+            <Link href={`/learn/${lesson.slug}/practice`} className="btn btn-accent">
+              Practice exercises →
+            </Link>
+          )}
+        </div>
       </div>
     </div>
   );

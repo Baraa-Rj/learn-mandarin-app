@@ -1,0 +1,164 @@
+import { prisma } from "@/db/prisma";
+import {
+  buildExerciseSet,
+  type LessonExerciseInput,
+  type SentenceForExercise,
+  type VocabForExercise,
+} from "@/domain/exercises/generate";
+import { gradeExercise } from "@/domain/exercises/grade";
+import type { Exercise } from "@/domain/exercises/types";
+import { newCardState } from "@/domain/srs/scheduler";
+import { recordMistake, resolveMistakes } from "./mistakes";
+
+/** Stable per-lesson seed so the client and server generate the same set. */
+function seedFromSlug(slug: string): number {
+  let h = 0;
+  for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h || 1;
+}
+
+async function lessonExerciseInput(
+  lessonId: string,
+): Promise<LessonExerciseInput> {
+  const items = await prisma.lessonItem.findMany({
+    where: { lessonId, itemType: "vocabulary" },
+    orderBy: { order: "asc" },
+    include: { vocabulary: { include: { sentences: true } } },
+  });
+
+  const vocab: VocabForExercise[] = [];
+  const sentences: LessonExerciseInput["sentences"] = [];
+
+  for (const it of items) {
+    const v = it.vocabulary;
+    if (!v) continue;
+    vocab.push({
+      id: v.id,
+      simplified: v.simplified,
+      pinyin: v.pinyin,
+      definition: v.definition,
+    });
+    const s = v.sentences[0];
+    if (s && s.simplified.includes(v.simplified)) {
+      const sentence: SentenceForExercise = {
+        id: s.id,
+        simplified: s.simplified,
+        pinyin: s.pinyin,
+        english: s.english,
+      };
+      sentences.push({ itemId: s.id, blankWord: v.simplified, sentence });
+    }
+  }
+
+  return { vocab, sentences };
+}
+
+export interface PracticeSet {
+  lessonId: string;
+  slug: string;
+  title: string;
+  seed: number;
+  exercises: Exercise[];
+}
+
+export async function buildLessonPractice(
+  slug: string,
+): Promise<PracticeSet | null> {
+  const lesson = await prisma.lesson.findUnique({ where: { slug } });
+  if (!lesson) return null;
+  const input = await lessonExerciseInput(lesson.id);
+  if (input.vocab.length === 0) return null;
+  const seed = seedFromSlug(slug);
+  return {
+    lessonId: lesson.id,
+    slug,
+    title: lesson.title,
+    seed,
+    exercises: buildExerciseSet(input, seed),
+  };
+}
+
+/** Client-safe exercise: strips the answer so it can't be read from the wire. */
+export type ClientExercise = Omit<
+  Exercise,
+  "answer" | "answerIndex" | "acceptable"
+> & { answerIndex?: never };
+
+export function toClientExercise(ex: Exercise): Record<string, unknown> {
+  const clone = { ...ex } as Record<string, unknown>;
+  delete clone.answer;
+  delete clone.answerIndex;
+  delete clone.acceptable;
+  return clone;
+}
+
+/**
+ * Authoritative grading: rebuild the deterministic set on the server, grade the
+ * response, and on failure record a mistake AND ensure the item is in the SRS
+ * deck — closing the Learn→Fail→Correct→Review loop (§57).
+ */
+export async function gradeLessonExercise(
+  userId: string,
+  slug: string,
+  exerciseId: string,
+  response: string,
+) {
+  const set = await buildLessonPractice(slug);
+  if (!set) throw new Error("Practice set not found");
+  const exercise = set.exercises.find((e) => e.id === exerciseId);
+  if (!exercise) throw new Error("Exercise not found");
+
+  const result = gradeExercise(exercise, response);
+
+  if (!result.correct && result.mistake) {
+    await recordMistake(userId, {
+      type: result.mistake.type,
+      pattern: result.mistake.pattern,
+      itemType: exercise.itemRef.itemType,
+      itemId: exercise.itemRef.itemId,
+      exampleWrong: response,
+      exampleRight: result.expected,
+      source: "exercise",
+    });
+
+    // Make sure the underlying vocab is in review so the learner sees it again.
+    if (exercise.itemRef.itemType === "vocabulary") {
+      await ensureReviewCard(userId, "vocabulary", exercise.itemRef.itemId, "recall");
+    }
+  } else if (result.correct && exercise.kind !== "mcq") {
+    await resolveMistakes(userId, result.expected);
+  }
+
+  return result;
+}
+
+async function ensureReviewCard(
+  userId: string,
+  itemType: string,
+  itemId: string,
+  dimension: string,
+) {
+  const existing = await prisma.reviewCard.findUnique({
+    where: { userId_itemType_itemId_dimension: { userId, itemType, itemId, dimension } },
+  });
+  if (existing) return;
+  const s = newCardState();
+  await prisma.reviewCard.create({
+    data: {
+      userId,
+      itemType,
+      itemId,
+      dimension,
+      due: s.due,
+      stability: s.stability,
+      difficulty: s.difficulty,
+      elapsedDays: s.elapsedDays,
+      scheduledDays: s.scheduledDays,
+      reps: s.reps,
+      lapses: s.lapses,
+      learningSteps: s.learningSteps,
+      state: s.state,
+      lastReview: s.lastReview,
+    },
+  });
+}
