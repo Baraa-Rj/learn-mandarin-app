@@ -1,6 +1,7 @@
 import type { ReviewCard } from "@prisma/client";
 import { prisma } from "@/db/prisma";
 import {
+  newCardState,
   review as applyReview,
   retrievability,
   type ReviewRating,
@@ -198,4 +199,42 @@ export async function gradeCard(
   await touchStudyStreak(userId, now);
 
   return next;
+}
+
+/**
+ * Add a single content item to the learner's review deck from the dictionary
+ * (§50). Idempotent; returns whether a new card was created.
+ */
+export async function addItemToReview(
+  userId: string,
+  itemType: string,
+  itemId: string,
+  dimension = "recognition",
+): Promise<{ created: boolean }> {
+  const existing = await prisma.reviewCard.findUnique({
+    where: {
+      userId_itemType_itemId_dimension: { userId, itemType, itemId, dimension },
+    },
+  });
+  if (existing) return { created: false };
+  const s = newCardState();
+  await prisma.reviewCard.create({
+    data: {
+      userId,
+      itemType,
+      itemId,
+      dimension,
+      due: s.due,
+      stability: s.stability,
+      difficulty: s.difficulty,
+      elapsedDays: s.elapsedDays,
+      scheduledDays: s.scheduledDays,
+      reps: s.reps,
+      lapses: s.lapses,
+      learningSteps: s.learningSteps,
+      state: s.state,
+      lastReview: s.lastReview,
+    },
+  });
+  return { created: true };
 }

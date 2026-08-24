@@ -54,6 +54,17 @@ export default async function ProgressPage() {
         ))}
       </div>
 
+      <div className="mt-8 flex items-center justify-between flex-wrap gap-2">
+        <h2 className="font-semibold">Your data</h2>
+        <a href="/api/export" className="btn" download>
+          Export everything (JSON)
+        </a>
+      </div>
+      <p className="text-sm text-[var(--muted)] mt-1">
+        You own your data (§48) — download your profile, skills, review history,
+        and mistakes as portable JSON any time.
+      </p>
+
       <h2 className="mt-8 mb-3 font-semibold">Mistakes to work on (§34)</h2>
       {p.mistakes.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">Nothing logged yet. Practice and conversation will surface areas to improve.</p>
