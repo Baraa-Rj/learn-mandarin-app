@@ -50,7 +50,9 @@
       "Bash(node --env-file=.env -e 'console.log\\(\"ANTHROPIC_API_KEY present:\", !!process.env.ANTHROPIC_API_KEY\\)')",
       "Bash(echo \"cleaned\")",
       "Bash(cat)",
-      "Bash(echo \"appended addItemToReview\")"
+      "Bash(echo \"appended addItemToReview\")",
+      "Bash(echo \"=== production build ===\")",
+      "Bash(pnpm build *)"
     ]
   }
 }
