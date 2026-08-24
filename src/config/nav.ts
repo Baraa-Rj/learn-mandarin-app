@@ -14,7 +14,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/speak", label: "Speak", enabled: true },
   { href: "/read", label: "Read", enabled: false },
   { href: "/write", label: "Write", enabled: false },
-  { href: "/conversation", label: "Conversation", enabled: false },
+  { href: "/conversation", label: "Conversation", enabled: true },
   { href: "/progress", label: "Progress", enabled: false },
   { href: "/dictionary", label: "Dictionary", enabled: false },
   { href: "/settings", label: "Settings", enabled: true },

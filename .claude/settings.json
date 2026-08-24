@@ -42,7 +42,12 @@
       "Bash(git log *)",
       "Bash(echo \"=== status ===\")",
       "Bash(git status *)",
-      "Bash(true)"
+      "Bash(true)",
+      "Bash(echo \"=== does pnpm exec see key? ===\")",
+      "Bash(echo \"=== does plain node see key? ===\")",
+      "Bash(node -e 'console.log\\(\"ANTHROPIC_API_KEY present:\", !!process.env.ANTHROPIC_API_KEY\\)')",
+      "Bash(echo \"=== node --env-file loads it ===\")",
+      "Bash(node --env-file=.env -e 'console.log\\(\"ANTHROPIC_API_KEY present:\", !!process.env.ANTHROPIC_API_KEY\\)')"
     ]
   }
 }
