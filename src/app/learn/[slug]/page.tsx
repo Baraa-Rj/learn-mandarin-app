@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getLessonStudy } from "@/services/learn";
 import { StartReviewsButton } from "@/components/study/StartReviewsButton";
+import { SpeakButton } from "@/components/audio/SpeakButton";
 
 export default async function LessonStudyPage({
   params,
@@ -60,6 +61,12 @@ export default async function LessonStudyPage({
                 <span className="text-[var(--muted)]">{item.meaning}</span>
                 <span className="pill ml-auto">{item.itemType}</span>
               </div>
+
+              {(item.itemType === "vocabulary" || item.itemType === "character") && (
+                <div className="mt-2">
+                  <SpeakButton text={item.primary} />
+                </div>
+              )}
 
               {item.extra?.structure && (
                 <p className="mt-2 text-sm">

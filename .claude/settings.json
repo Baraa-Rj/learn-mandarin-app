@@ -41,7 +41,8 @@
       "Bash(echo \"=== last commit ===\")",
       "Bash(git log *)",
       "Bash(echo \"=== status ===\")",
-      "Bash(git status *)"
+      "Bash(git status *)",
+      "Bash(true)"
     ]
   }
 }
