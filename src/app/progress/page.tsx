@@ -1,16 +1,31 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getProgress } from "@/services/progress";
+import { getGamificationSummary } from "@/services/gamification";
+import {
+  AchievementsGrid,
+  DailyGoals,
+  LevelCard,
+} from "@/components/gamification/ProgressPanels";
 
 export default async function ProgressPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login?callbackUrl=/progress");
 
-  const p = await getProgress(session.user.id);
+  const [p, game] = await Promise.all([
+    getProgress(session.user.id),
+    getGamificationSummary(session.user.id),
+  ]);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-bold">Progress</h1>
+
+      {/* Level + XP + streak, then today's goals (§ motivation) */}
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <LevelCard s={game} />
+        <DailyGoals goals={game.goals} />
+      </div>
 
       {/* Fluency by ability, not a single score (§53) */}
       <div className="card mt-4">
@@ -52,6 +67,10 @@ export default async function ProgressPage() {
             </div>
           </div>
         ))}
+      </div>
+
+      <div className="mt-8">
+        <AchievementsGrid s={game} />
       </div>
 
       <div className="mt-8 flex items-center justify-between flex-wrap gap-2">

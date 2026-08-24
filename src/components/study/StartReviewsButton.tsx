@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useGameFeedback } from "@/components/gamification/GamificationProvider";
 
 export function StartReviewsButton({ lessonId }: { lessonId: string }) {
   const router = useRouter();
+  const { report } = useGameFeedback();
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -27,10 +29,13 @@ export function StartReviewsButton({ lessonId }: { lessonId: string }) {
         ? `Added ${data.created} review card(s). Redirecting…`
         : "These items are already in your reviews. Redirecting…",
     );
+    report(data.feedback);
+    // Give any level-up / achievement a moment to be seen before navigating.
+    const delay = data.feedback?.leveledUp || data.feedback?.achievements?.length ? 1400 : 800;
     setTimeout(() => {
       router.push("/review");
       router.refresh();
-    }, 700);
+    }, delay);
   }
 
   return (

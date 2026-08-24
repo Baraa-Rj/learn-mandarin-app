@@ -12,7 +12,10 @@ import {
   DEFAULT_QUEUE_OPTIONS,
   type QueueCard,
 } from "@/domain/review/queue";
-import { touchStudyStreak } from "./dashboard";
+import { reviewXp } from "@/domain/gamification/xp";
+import { dayKey } from "@/domain/gamification/day";
+import type { GameFeedback } from "@/domain/gamification/events";
+import { recordActivity } from "./gamification";
 
 // ---- DB row <-> SrsCardState ----------------------------------------------
 
@@ -167,7 +170,7 @@ export async function gradeCard(
   cardId: string,
   rating: ReviewRating,
   now: Date = new Date(),
-) {
+): Promise<{ next: SrsCardState; feedback: GameFeedback }> {
   const row = await prisma.reviewCard.findFirst({
     where: { id: cardId, userId },
   });
@@ -195,10 +198,18 @@ export async function gradeCard(
     }),
   ]);
 
-  // Reviewing counts as studying today — roll the streak forward (§44).
-  await touchStudyStreak(userId, now);
+  // Reviewing counts as studying today. XP is granted once per card per day
+  // (refId includes the day) so re-grading the same card can't farm XP; the
+  // streak rolls forward inside recordActivity (§44).
+  const feedback = await recordActivity(
+    userId,
+    "review",
+    `${cardId}:${dayKey(now)}`,
+    reviewXp(rating),
+    { countsAsStudy: true, now },
+  );
 
-  return next;
+  return { next, feedback };
 }
 
 /**

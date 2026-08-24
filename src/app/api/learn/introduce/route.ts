@@ -16,9 +16,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 422 });
   }
 
-  const { created } = await introduceLessonItems(
+  const { created, feedback } = await introduceLessonItems(
     session.user.id,
     parsed.data.lessonId,
   );
-  return NextResponse.json({ ok: true, created });
+  return NextResponse.json({ ok: true, created, feedback });
 }

@@ -32,10 +32,32 @@ export function pickChineseVoice<T extends { lang: string; name: string }>(
 ): T | null {
   if (voices.length === 0) return null;
   const norm = (s: string) => s.toLowerCase().replace("_", "-");
-  // Exact zh-CN first, then any zh-*, then null.
+  const isMandarin = (v: T) => {
+    const l = norm(v.lang);
+    const n = v.name.toLowerCase();
+    // Mandarin appears under several codes/names across platforms: "zh-CN" and
+    // "zh-*" on Windows/macOS/Chrome, but "cmn" (and name "Chinese (Mandarin)")
+    // via espeak-ng/speech-dispatcher on Linux. Recognize them all.
+    return (
+      l.startsWith("zh") ||
+      l === "cmn" ||
+      l.startsWith("cmn") ||
+      n.includes("mandarin") ||
+      n.includes("putonghua") ||
+      // "Chinese (...)" but not specifically Cantonese/Hakka/Min.
+      (n.includes("chinese") &&
+        !n.includes("cantonese") &&
+        !n.includes("hakka") &&
+        !n.includes("yue") &&
+        !n.includes("min nan"))
+    );
+  };
+  // Prefer an exact requested match, then a simplified/CN variant, then any
+  // Mandarin voice, then null (caller shows the honest fallback).
   return (
     voices.find((v) => norm(v.lang) === norm(lang)) ??
-    voices.find((v) => norm(v.lang).startsWith("zh")) ??
+    voices.find((v) => isMandarin(v) && (norm(v.lang).includes("cn") || v.name.toLowerCase().includes("mandarin"))) ??
+    voices.find(isMandarin) ??
     null
   );
 }

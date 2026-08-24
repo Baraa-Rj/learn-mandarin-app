@@ -1,9 +1,9 @@
 import { prisma } from "@/db/prisma";
 import { buildDailyPlan, type DailyPlan } from "@/domain/planner/planner";
 import { MACRO_SKILLS } from "@/domain/profile/types";
-import { nextStreak } from "@/domain/progress/streak";
 import { overallLevel, fluencyStage } from "@/domain/progress/fluency";
 import { topMistakes } from "./mistakes";
+import { getGamificationSummary, type GamificationSummary } from "./gamification";
 
 export interface Dashboard {
   name: string;
@@ -15,6 +15,7 @@ export interface Dashboard {
   plan: DailyPlan;
   weakest: { key: string; label: string; score: number }[];
   mistakes: { type: string; pattern: string; severity: string; frequency: number }[];
+  game: GamificationSummary;
 }
 
 export async function assembleDashboard(userId: string): Promise<Dashboard> {
@@ -47,7 +48,11 @@ export async function assembleDashboard(userId: string): Promise<Dashboard> {
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
 
-  const mistakes = (await topMistakes(userId, 4)).map((m) => ({
+  const [mistakesRaw, game] = await Promise.all([
+    topMistakes(userId, 4),
+    getGamificationSummary(userId),
+  ]);
+  const mistakes = mistakesRaw.map((m) => ({
     type: m.type,
     pattern: m.pattern,
     severity: m.severity,
@@ -64,20 +69,6 @@ export async function assembleDashboard(userId: string): Promise<Dashboard> {
     plan,
     weakest,
     mistakes,
+    game,
   };
-}
-
-/**
- * Mark that the learner studied today and roll the streak forward (§44).
- * Idempotent within a day. Called from study actions (grading a review).
- */
-export async function touchStudyStreak(userId: string, now: Date = new Date()) {
-  const profile = await prisma.profile.findUnique({ where: { userId } });
-  if (!profile) return;
-  const { streak, updated } = nextStreak(profile.studyStreak, profile.lastStudiedOn, now);
-  if (!updated && streak === profile.studyStreak) return;
-  await prisma.profile.update({
-    where: { userId },
-    data: { studyStreak: streak, lastStudiedOn: now },
-  });
 }

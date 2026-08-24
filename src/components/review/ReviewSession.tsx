@@ -3,6 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSfx } from "@/lib/audio/useSfx";
+import { useGameFeedback } from "@/components/gamification/GamificationProvider";
+import type { GameFeedback } from "@/domain/gamification/events";
 import type { ReviewItemView } from "@/services/review";
 
 type Rating = "again" | "hard" | "good" | "easy";
@@ -15,6 +18,8 @@ const RATING_BUTTONS: { rating: Rating; label: string; cls: string }[] = [
 
 export function ReviewSession({ initialItems }: { initialItems: ReviewItemView[] }) {
   const router = useRouter();
+  const sfx = useSfx();
+  const { report } = useGameFeedback();
   const [items] = useState(initialItems);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -26,15 +31,24 @@ export function ReviewSession({ initialItems }: { initialItems: ReviewItemView[]
   async function grade(rating: Rating) {
     if (!current || grading) return;
     setGrading(true);
-    await fetch("/api/review/grade", {
+    const res = await fetch("/api/review/grade", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cardId: current.cardId, rating }),
     });
+    const data: { feedback?: GameFeedback } = await res
+      .json()
+      .catch(() => ({}));
     setGrading(false);
+    // Soft acknowledgement tuned to the self-rating (never harsh on "again").
+    if (rating === "again") sfx.wrong();
+    else sfx.correct();
+    report(data.feedback);
+    const nextIndex = index + 1;
+    if (nextIndex >= items.length) sfx.complete();
     setDone((d) => d + 1);
     setRevealed(false);
-    setIndex((i) => i + 1);
+    setIndex(nextIndex);
   }
 
   if (!current) {

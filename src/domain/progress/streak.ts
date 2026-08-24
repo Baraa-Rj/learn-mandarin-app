@@ -28,3 +28,21 @@ export function nextStreak(
   if (diff === 1) return { streak: prevStreak + 1, updated: true };
   return { streak: 1, updated: true };
 }
+
+export interface StreakWithLongest extends StreakResult {
+  longest: number;
+}
+
+/**
+ * As `nextStreak`, but also carries the all-time longest streak forward so the
+ * dashboard can show current + record without a separate query.
+ */
+export function nextStreakWithLongest(
+  prevStreak: number,
+  prevLongest: number,
+  lastStudiedOn: Date | null,
+  today: Date = new Date(),
+): StreakWithLongest {
+  const { streak, updated } = nextStreak(prevStreak, lastStudiedOn, today);
+  return { streak, updated, longest: Math.max(prevLongest, streak) };
+}

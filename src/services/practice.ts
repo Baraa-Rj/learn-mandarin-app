@@ -8,7 +8,9 @@ import {
 import { gradeExercise } from "@/domain/exercises/grade";
 import type { Exercise } from "@/domain/exercises/types";
 import { newCardState } from "@/domain/srs/scheduler";
+import { XP } from "@/domain/gamification/xp";
 import { recordMistake, resolveMistakes } from "./mistakes";
+import { recordActivity } from "./gamification";
 
 /** Stable per-lesson seed so the client and server generate the same set. */
 function seedFromSlug(slug: string): number {
@@ -129,7 +131,17 @@ export async function gradeLessonExercise(
     await resolveMistakes(userId, result.expected);
   }
 
-  return result;
+  // XP for a correct answer only (wrong answers earn nothing). Idempotent per
+  // exercise: re-running the same lesson can't re-farm XP (anti-exploit §7).
+  const feedback = await recordActivity(
+    userId,
+    "practice",
+    `${slug}:${exerciseId}`,
+    result.correct ? XP.practiceCorrect : 0,
+    { countsAsStudy: true },
+  );
+
+  return { ...result, feedback };
 }
 
 async function ensureReviewCard(

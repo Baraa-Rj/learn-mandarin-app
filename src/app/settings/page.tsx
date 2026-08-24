@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/db/prisma";
 import { SettingsForm } from "@/components/settings/SettingsForm";
+import { SoundSettingsForm } from "@/components/settings/SoundSettingsForm";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -22,6 +23,9 @@ export default async function SettingsPage() {
           learningGoal: profile.learningGoal,
         }}
       />
+
+      <h2 className="text-lg font-semibold mt-8 mb-3">Sound</h2>
+      <SoundSettingsForm />
     </div>
   );
 }

@@ -65,7 +65,7 @@ export function SpeakingPractice({ targets }: { targets: SpeakTarget[] }) {
     void fetch("/api/speak/attempt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ correct: similarity >= 0.6 }),
+      body: JSON.stringify({ correct: similarity >= 0.6, phrase: target?.hanzi }),
     });
   }
 

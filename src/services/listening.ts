@@ -1,8 +1,12 @@
 import { prisma } from "@/db/prisma";
 import { parseStringList } from "@/domain/content/json";
 import { normalize } from "@/domain/exercises/grade";
+import { XP } from "@/domain/gamification/xp";
+import { dayKey } from "@/domain/gamification/day";
+import type { GameFeedback } from "@/domain/gamification/events";
 import { recordMistake } from "./mistakes";
 import { recordSkillAttempt } from "./skills";
+import { recordActivity } from "./gamification";
 
 export interface ListeningItemView {
   id: string;
@@ -41,6 +45,7 @@ export interface ListeningGrade {
   answer: string;
   simplified: string;
   pinyin: string;
+  feedback: GameFeedback;
 }
 
 /** Authoritative listening grade. Records a mistake + listening skill attempt. */
@@ -69,10 +74,22 @@ export async function gradeListening(
     });
   }
 
+  // XP for a correct answer, once per exercise per day (the day in refId lets the
+  // exercise count toward today's listening goal again tomorrow without farming).
+  const now = new Date();
+  const feedback = await recordActivity(
+    userId,
+    "listening",
+    `${ex.id}:${dayKey(now)}`,
+    correct ? XP.listeningCorrect : 0,
+    { countsAsStudy: true, now },
+  );
+
   return {
     correct,
     answer: ex.answer,
     simplified: ex.promptSimplified,
     pinyin: ex.promptPinyin,
+    feedback,
   };
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Dashboard } from "@/services/dashboard";
+import { LevelCard, DailyGoals } from "@/components/gamification/ProgressPanels";
 
 export function TodayPlan({ data }: { data: Dashboard }) {
   return (
@@ -11,10 +12,6 @@ export function TodayPlan({ data }: { data: Dashboard }) {
         </div>
         <div className="flex gap-4 text-center">
           <div>
-            <p className="text-2xl font-bold">{data.streak}</p>
-            <p className="text-xs text-[var(--muted)]">day streak 🔥</p>
-          </div>
-          <div>
             <p className="text-2xl font-bold">{data.reviewsDue}</p>
             <p className="text-xs text-[var(--muted)]">reviews due</p>
           </div>
@@ -23,6 +20,12 @@ export function TodayPlan({ data }: { data: Dashboard }) {
             <p className="text-xs text-[var(--muted)]">{data.stage}</p>
           </div>
         </div>
+      </div>
+
+      {/* Level + daily goals: motivation up top, learning right below (§ hierarchy) */}
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <LevelCard s={data.game} />
+        <DailyGoals goals={data.game.goals} />
       </div>
 
       <section className="mt-8">

@@ -28,6 +28,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       correct: result.correct,
       expected: result.expected,
+      feedback: result.feedback,
     });
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

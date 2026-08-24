@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSpeech } from "@/components/audio/useSpeech";
+import { useSfx } from "@/lib/audio/useSfx";
+import { useGameFeedback } from "@/components/gamification/GamificationProvider";
+import type { GameFeedback } from "@/domain/gamification/events";
 import type { ListeningItemView } from "@/services/listening";
 
 type Feedback = {
@@ -14,12 +17,18 @@ type Feedback = {
 
 export function ListeningRunner({ items }: { items: ListeningItemView[] }) {
   const { supported, hasChineseVoice, speaking, speak } = useSpeech();
+  const sfx = useSfx();
+  const { report } = useGameFeedback();
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState("");
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [score, setScore] = useState({ correct: 0, total: 0 });
 
   const item = items[index];
+  const finished = !item;
+  useEffect(() => {
+    if (finished) sfx.complete();
+  }, [finished, sfx]);
 
   if (!item) {
     return (
@@ -42,12 +51,15 @@ export function ListeningRunner({ items }: { items: ListeningItemView[] }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ exerciseId: item.id, response: value }),
     });
-    const data = await res.json();
+    const data: Feedback & { feedback?: GameFeedback } = await res.json();
     setFeedback(data);
     setScore((s) => ({
-      correct: s.correct + (data.correct ? 1 : 0),
+      correct: s.correct + (data?.correct ? 1 : 0),
       total: s.total + 1,
     }));
+    if (data?.correct) sfx.correct();
+    else sfx.wrong();
+    report(data?.feedback);
   }
 
   function next() {
@@ -140,8 +152,8 @@ export function ListeningRunner({ items }: { items: ListeningItemView[] }) {
           <div
             className={`rounded-lg p-3 text-sm ${
               feedback.correct
-                ? "bg-[var(--success)]/15 text-[var(--success)]"
-                : "bg-[var(--danger)]/15 text-[var(--danger)]"
+                ? "bg-[var(--success)]/15 text-[var(--success)] answer-correct"
+                : "bg-[var(--danger)]/15 text-[var(--danger)] answer-wrong"
             }`}
           >
             <p>

@@ -2,6 +2,13 @@ import { prisma } from "@/db/prisma";
 import { newCardState } from "@/domain/srs/scheduler";
 import { parseStringList } from "@/domain/content/json";
 import type { SeedFoundationSection } from "@/content/types";
+import { introduceXp } from "@/domain/gamification/xp";
+import {
+  emptyFeedback,
+  type GameFeedback,
+} from "@/domain/gamification/events";
+import { levelForXp } from "@/domain/gamification/xp";
+import { recordActivity } from "./gamification";
 
 // Which SRS dimensions to open when an item is first introduced (§35).
 const DIMENSIONS_BY_TYPE: Record<string, string[]> = {
@@ -20,7 +27,7 @@ export async function introduceLessonItems(
   userId: string,
   lessonId: string,
   now: Date = new Date(),
-): Promise<{ created: number }> {
+): Promise<{ created: number; feedback: GameFeedback }> {
   const items = await prisma.lessonItem.findMany({
     where: { lessonId },
     orderBy: { order: "asc" },
@@ -73,7 +80,26 @@ export async function introduceLessonItems(
     }
   }
 
-  return { created };
+  // XP for starting a lesson's material, once per lesson (refId = lessonId).
+  // Only when something new was actually introduced, so lessonsCompleted stays
+  // meaningful for the "First Lesson" achievement.
+  if (created > 0) {
+    const feedback = await recordActivity(
+      userId,
+      "introduce",
+      lessonId,
+      introduceXp(created),
+      { countsAsStudy: true, now },
+    );
+    return { created, feedback };
+  }
+
+  const profile = await prisma.profile.findUnique({
+    where: { userId },
+    select: { xp: true },
+  });
+  const info = levelForXp(profile?.xp ?? 0);
+  return { created, feedback: emptyFeedback(info.totalXp, info.level, info.title) };
 }
 
 // ---- Study view ------------------------------------------------------------

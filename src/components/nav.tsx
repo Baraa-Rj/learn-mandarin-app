@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { NAV_ITEMS } from "@/config/nav";
+import { XpBadge } from "@/components/gamification/XpBadge";
 
 export function Nav() {
   const pathname = usePathname();
@@ -53,6 +54,7 @@ export function Nav() {
         <div className="flex items-center gap-2 whitespace-nowrap">
           {status === "authenticated" ? (
             <>
+              <XpBadge />
               <Link href="/profile" className="text-sm text-[var(--muted)] hover:text-[var(--foreground)]">
                 {data.user?.name || data.user?.email}
               </Link>

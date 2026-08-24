@@ -37,6 +37,8 @@ model User {
   reviewCards ReviewCard[]
   mistakes    Mistake[]
   studySessions StudySession[]
+  xpEvents    XpEvent[]
+  achievements UserAchievement[]
 }
 
 model Profile {
@@ -69,7 +71,12 @@ model Profile {
   conversationMins Int   @default(0)
   listeningMins    Int   @default(0)
   studyStreak      Int   @default(0)
+  longestStreak    Int   @default(0)
   lastStudiedOn    DateTime?
+
+  // Gamification (§ XP/levels). XP is server-authoritative; it is the SUM of the
+  // user's XpEvent rows, mirrored here for cheap reads. Never trust the client.
+  xp               Int   @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -406,4 +413,42 @@ model StudySession {
   summary   String   @default("{}")
 
   @@index([userId, startedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Gamification. XP is awarded server-side for meaningful learning actions only
+// (never mindless tapping). Each XpEvent is an idempotent, audited grant: the
+// (userId, source, refId) uniqueness is what prevents duplicate/rapid-tap XP and
+// exploiting repeated completion of the same lesson/card.
+// ---------------------------------------------------------------------------
+
+model XpEvent {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Coarse category, e.g. "review", "practice", "listening", "introduce",
+  // "speak", "daily_goal", "streak", "achievement".
+  source String
+  // Idempotency ref: stable id for the specific grant (e.g. cardId+rating-day,
+  // exerciseId, "goal:2026-08-24:xp", "streak:2026-08-24"). Same key = no re-grant.
+  refId  String
+  amount Int
+  // Local day bucket "YYYY-MM-DD" for daily-goal aggregation.
+  day    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, source, refId])
+  @@index([userId, day])
+}
+
+// One row per unlocked achievement. Presence == unlocked; absence == locked.
+model UserAchievement {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key        String // stable achievement slug, e.g. "first_lesson"
+  unlockedAt DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([userId])
 }

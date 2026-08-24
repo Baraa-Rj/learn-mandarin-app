@@ -52,7 +52,17 @@
       "Bash(cat)",
       "Bash(echo \"appended addItemToReview\")",
       "Bash(echo \"=== production build ===\")",
-      "Bash(pnpm build *)"
+      "Bash(pnpm build *)",
+      "Bash(echo pushed *)",
+      "Bash(echo \"=== final log ===\")",
+      "Bash(DATABASE_URL=\"file:./dev.db\" pnpm exec tsx /tmp/claude-1000/-home-dark-Desktop-learn-mandarin-app/958e7977-1518-4f7c-8d5d-37064de02254/scratchpad/verify_xp.ts)",
+      "Bash(DATABASE_URL=\"file:./dev.db\" pnpm exec tsx __verify_xp.ts)",
+      "Bash(curl -sf -o /dev/null http://localhost:3000/api/health)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3000/api/health)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3000/api/gamification/summary)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3000/settings)",
+      "Bash(spd-say -O)",
+      "Bash(spd-say -L)"
     ]
   }
 }

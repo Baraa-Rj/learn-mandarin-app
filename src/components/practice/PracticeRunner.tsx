@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSfx } from "@/lib/audio/useSfx";
+import { useGameFeedback } from "@/components/gamification/GamificationProvider";
+import type { GameFeedback } from "@/domain/gamification/events";
 
 // Client-side exercise shape (answers stripped server-side).
 interface ClientExercise {
@@ -34,8 +37,15 @@ export function PracticeRunner({
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [submitting, setSubmitting] = useState(false);
   const [score, setScore] = useState({ correct: 0, total: 0 });
+  const sfx = useSfx();
+  const { report } = useGameFeedback();
 
   const ex = exercises[index];
+  const finished = !ex;
+  useEffect(() => {
+    if (finished) sfx.complete();
+  }, [finished, sfx]);
+
   const remainingTokens = useMemo(() => {
     if (!ex?.tokens) return [];
     const used = [...order];
@@ -77,13 +87,18 @@ export function PracticeRunner({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ slug, exerciseId: ex.id, response: value }),
     });
-    const data = await res.json();
+    const data: { correct: boolean; expected: string; feedback?: GameFeedback } =
+      await res.json();
     setSubmitting(false);
     setFeedback({ correct: data.correct, expected: data.expected });
     setScore((s) => ({
       correct: s.correct + (data.correct ? 1 : 0),
       total: s.total + 1,
     }));
+    // Immediate answer sound, then the gamification layer celebrates any XP.
+    if (data.correct) sfx.correct();
+    else sfx.wrong();
+    report(data.feedback);
   }
 
   function next() {
@@ -206,8 +221,8 @@ export function PracticeRunner({
           <div
             className={`rounded-lg p-3 text-sm ${
               feedback.correct
-                ? "bg-[var(--success)]/15 text-[var(--success)]"
-                : "bg-[var(--danger)]/15 text-[var(--danger)]"
+                ? "bg-[var(--success)]/15 text-[var(--success)] answer-correct"
+                : "bg-[var(--danger)]/15 text-[var(--danger)] answer-wrong"
             }`}
           >
             {feedback.correct ? (

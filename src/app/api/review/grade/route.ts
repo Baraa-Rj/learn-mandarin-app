@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const next = await gradeCard(
+    const { next, feedback } = await gradeCard(
       session.user.id,
       parsed.data.cardId,
       parsed.data.rating,
@@ -29,6 +29,7 @@ export async function POST(req: Request) {
       ok: true,
       due: next.due,
       state: next.state,
+      feedback,
     });
   } catch {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
