@@ -123,3 +123,194 @@ model VerificationToken {
 
   @@unique([identifier, token])
 }
+
+// ---------------------------------------------------------------------------
+// Content (shared curriculum, seeded). Decoupled from UI (§36,§37).
+// List/nested fields are JSON-encoded String columns (SQLite has no scalar
+// lists); parse via src/domain/content/json.ts helpers.
+// ---------------------------------------------------------------------------
+
+model Course {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  title       String
+  description String
+  order       Int     @default(0)
+  levels      Level[]
+}
+
+model Level {
+  id       String   @id @default(cuid())
+  courseId String
+  course   Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  slug     String   @unique
+  title    String
+  stage    Int      @default(0) // Stage 0 Foundations, 1 Beginner, ...
+  order    Int      @default(0)
+  lessons  Lesson[]
+}
+
+model Lesson {
+  id        String       @id @default(cuid())
+  levelId   String
+  level     Level        @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  slug      String       @unique
+  title     String
+  summary   String       @default("")
+  // "foundation" | "vocab" | "grammar" | "listening" | "reading" | "conversation"
+  kind      String       @default("vocab")
+  order     Int          @default(0)
+  // Optional structured explainer content (foundation lessons): JSON.
+  contentJson String?
+  items     LessonItem[]
+}
+
+// Ordered polymorphic-ish membership of an item in a lesson. Nullable typed FKs
+// keep it queryable and type-safe (no stringly-typed refs).
+model LessonItem {
+  id        String   @id @default(cuid())
+  lessonId  String
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  order     Int      @default(0)
+  // "vocabulary" | "character" | "grammar" | "sentence" | "listening"
+  itemType  String
+
+  vocabularyId       String?
+  vocabulary         Vocabulary?        @relation(fields: [vocabularyId], references: [id])
+  characterId        String?
+  character          Character?         @relation(fields: [characterId], references: [id])
+  grammarPointId     String?
+  grammarPoint       GrammarPoint?      @relation(fields: [grammarPointId], references: [id])
+  sentenceId         String?
+  sentence           Sentence?          @relation(fields: [sentenceId], references: [id])
+  listeningExerciseId String?
+  listeningExercise  ListeningExercise? @relation(fields: [listeningExerciseId], references: [id])
+
+  @@index([lessonId, order])
+}
+
+model Vocabulary {
+  id            String       @id @default(cuid())
+  simplified    String       @unique
+  traditional   String?
+  pinyin        String
+  // Numeric tone pattern e.g. "3,3" for 你好; aids tone drills.
+  tonePattern   String       @default("")
+  definition    String
+  partOfSpeech  String       @default("")
+  frequencyRank Int          @default(9999)
+  hskLevel      Int          @default(1)
+  tags          String       @default("[]") // JSON string[]
+  collocations  String       @default("[]") // JSON string[]
+  synonyms      String       @default("[]") // JSON string[]
+  antonyms      String       @default("[]") // JSON string[]
+  // JSON string[] of component characters (for teaching words→characters).
+  characterList String       @default("[]")
+  sentences     Sentence[]
+  lessonItems   LessonItem[]
+}
+
+model Character {
+  id            String       @id @default(cuid())
+  hanzi         String       @unique
+  pinyin        String
+  tone          Int          @default(0)
+  meaning       String
+  radical       String       @default("")
+  components    String       @default("[]") // JSON string[]
+  strokeCount   Int          @default(0)
+  hskLevel      Int          @default(1)
+  frequencyRank Int          @default(9999)
+  commonWords   String       @default("[]") // JSON string[]
+  lessonItems   LessonItem[]
+}
+
+model GrammarPoint {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  title       String
+  summary     String
+  // Markdown explanation.
+  explanation String
+  structure   String       @default("") // e.g. "Subj + 是 + Noun"
+  level       Int          @default(1)
+  order       Int          @default(0)
+  sentences   Sentence[]
+  lessonItems LessonItem[]
+}
+
+model Sentence {
+  id             String        @id @default(cuid())
+  simplified     String
+  pinyin         String
+  english        String
+  difficulty     Int           @default(1)
+  source         String        @default("seed")
+  vocabularyId   String?
+  vocabulary     Vocabulary?   @relation(fields: [vocabularyId], references: [id])
+  grammarPointId String?
+  grammarPoint   GrammarPoint? @relation(fields: [grammarPointId], references: [id])
+  lessonItems    LessonItem[]
+}
+
+model Dialogue {
+  id       String         @id @default(cuid())
+  slug     String         @unique
+  title    String
+  level    Int            @default(1)
+  scenario String         @default("")
+  lines    DialogueLine[]
+}
+
+model DialogueLine {
+  id         String   @id @default(cuid())
+  dialogueId String
+  dialogue   Dialogue @relation(fields: [dialogueId], references: [id], onDelete: Cascade)
+  order      Int      @default(0)
+  speaker    String
+  simplified String
+  pinyin     String
+  english    String
+}
+
+model Reading {
+  id             String @id @default(cuid())
+  slug           String @unique
+  title          String
+  level          Int    @default(1)
+  bodySimplified String
+  bodyPinyin     String
+  english        String
+  wordCount      Int    @default(0)
+}
+
+model ListeningExercise {
+  id             String       @id @default(cuid())
+  slug           String       @unique
+  level          Int          @default(1) // 1..6 (§15)
+  // "choose_meaning" | "identify_word" | "type_what_you_heard" | "arrange" | "answer"
+  type           String       @default("choose_meaning")
+  promptSimplified String
+  promptPinyin   String
+  promptEnglish  String
+  audioText      String // text spoken by TTS (§16)
+  choices        String       @default("[]") // JSON string[]
+  answer         String // correct choice / expected text
+  lessonItems    LessonItem[]
+}
+
+model ConversationScenario {
+  id              String @id @default(cuid())
+  slug            String @unique
+  title           String
+  // "everyday" | "work" | "social" | "business"
+  track           String @default("everyday")
+  level           Int    @default(1)
+  description     String
+  // Brief handed to the AI tutor to role-play the counterpart (§18,§56).
+  systemBrief     String
+  goals           String @default("[]") // JSON string[] of learner objectives
+  starterSimplified String
+  starterPinyin   String
+  starterEnglish  String
+}
