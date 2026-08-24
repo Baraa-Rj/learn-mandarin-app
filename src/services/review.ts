@@ -1,0 +1,197 @@
+import type { ReviewCard } from "@prisma/client";
+import { prisma } from "@/db/prisma";
+import {
+  review as applyReview,
+  retrievability,
+  type ReviewRating,
+  type SrsCardState,
+} from "@/domain/srs/scheduler";
+import {
+  buildQueue,
+  DEFAULT_QUEUE_OPTIONS,
+  type QueueCard,
+} from "@/domain/review/queue";
+
+// ---- DB row <-> SrsCardState ----------------------------------------------
+
+export function toCardState(row: ReviewCard): SrsCardState {
+  return {
+    due: row.due,
+    stability: row.stability,
+    difficulty: row.difficulty,
+    elapsedDays: row.elapsedDays,
+    scheduledDays: row.scheduledDays,
+    reps: row.reps,
+    lapses: row.lapses,
+    learningSteps: row.learningSteps,
+    state: row.state,
+    lastReview: row.lastReview,
+  };
+}
+
+function cardStatePatch(s: SrsCardState) {
+  return {
+    due: s.due,
+    stability: s.stability,
+    difficulty: s.difficulty,
+    elapsedDays: s.elapsedDays,
+    scheduledDays: s.scheduledDays,
+    reps: s.reps,
+    lapses: s.lapses,
+    learningSteps: s.learningSteps,
+    state: s.state,
+    lastReview: s.lastReview,
+  };
+}
+
+// ---- Queue -----------------------------------------------------------------
+
+export interface ReviewItemView {
+  cardId: string;
+  itemType: string;
+  dimension: string;
+  prompt: string;
+  answer: string;
+  pinyin?: string;
+}
+
+/** Resolve a card's content into a promptable front/back for the review UI. */
+async function resolveItemView(
+  row: ReviewCard,
+): Promise<ReviewItemView | null> {
+  switch (row.itemType) {
+    case "vocabulary": {
+      const v = await prisma.vocabulary.findUnique({ where: { id: row.itemId } });
+      if (!v) return null;
+      const recall = row.dimension === "recall";
+      return {
+        cardId: row.id,
+        itemType: row.itemType,
+        dimension: row.dimension,
+        // recall: English -> produce Chinese; recognition: Chinese -> meaning
+        prompt: recall ? v.definition : v.simplified,
+        answer: recall ? v.simplified : v.definition,
+        pinyin: v.pinyin,
+      };
+    }
+    case "character": {
+      const c = await prisma.character.findUnique({ where: { id: row.itemId } });
+      if (!c) return null;
+      return {
+        cardId: row.id,
+        itemType: row.itemType,
+        dimension: row.dimension,
+        prompt: c.hanzi,
+        answer: c.meaning,
+        pinyin: c.pinyin,
+      };
+    }
+    case "grammar": {
+      const g = await prisma.grammarPoint.findUnique({ where: { id: row.itemId } });
+      if (!g) return null;
+      return {
+        cardId: row.id,
+        itemType: row.itemType,
+        dimension: row.dimension,
+        prompt: g.title,
+        answer: g.summary,
+      };
+    }
+    case "listening": {
+      const l = await prisma.listeningExercise.findUnique({
+        where: { id: row.itemId },
+      });
+      if (!l) return null;
+      return {
+        cardId: row.id,
+        itemType: row.itemType,
+        dimension: row.dimension,
+        prompt: l.promptSimplified,
+        answer: l.answer,
+        pinyin: l.promptPinyin,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+export interface ReviewQueueResult {
+  items: ReviewItemView[];
+  totalDue: number;
+  deferred: number;
+  newAllowed: number;
+}
+
+export async function getReviewQueue(
+  userId: string,
+  now: Date = new Date(),
+): Promise<ReviewQueueResult> {
+  const rows = await prisma.reviewCard.findMany({ where: { userId } });
+
+  const queueCards: QueueCard[] = rows.map((r) => ({
+    id: r.id,
+    itemType: r.itemType,
+    itemId: r.itemId,
+    dimension: r.dimension,
+    state: r.state,
+    due: r.due,
+    retrievability: retrievability(toCardState(r), now),
+  }));
+
+  const built = buildQueue(queueCards, now, DEFAULT_QUEUE_OPTIONS);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+
+  const items: ReviewItemView[] = [];
+  for (const qc of built.reviews) {
+    const row = byId.get(qc.id);
+    if (!row) continue;
+    const view = await resolveItemView(row);
+    if (view) items.push(view);
+  }
+
+  return {
+    items,
+    totalDue: built.totalDue,
+    deferred: built.deferred,
+    newAllowed: built.newAllowed,
+  };
+}
+
+// ---- Grading ---------------------------------------------------------------
+
+export async function gradeCard(
+  userId: string,
+  cardId: string,
+  rating: ReviewRating,
+  now: Date = new Date(),
+) {
+  const row = await prisma.reviewCard.findFirst({
+    where: { id: cardId, userId },
+  });
+  if (!row) throw new Error("Review card not found");
+
+  const before = toCardState(row);
+  const { next } = applyReview(before, rating, now);
+
+  await prisma.$transaction([
+    prisma.reviewCard.update({
+      where: { id: row.id },
+      data: cardStatePatch(next),
+    }),
+    prisma.reviewHistory.create({
+      data: {
+        cardId: row.id,
+        rating: { again: 1, hard: 2, good: 3, easy: 4 }[rating],
+        state: before.state,
+        stability: next.stability,
+        difficulty: next.difficulty,
+        elapsedDays: next.elapsedDays,
+        scheduledDays: next.scheduledDays,
+        reviewedAt: now,
+      },
+    }),
+  ]);
+
+  return next;
+}

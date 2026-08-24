@@ -1,0 +1,103 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { auth } from "@/auth";
+import { getLessonStudy } from "@/services/learn";
+import { StartReviewsButton } from "@/components/study/StartReviewsButton";
+
+export default async function LessonStudyPage({
+  params,
+}: PageProps<"/learn/[slug]">) {
+  const session = await auth();
+  const { slug } = await params;
+  if (!session?.user?.id) redirect(`/login?callbackUrl=/learn/${slug}`);
+
+  const lesson = await getLessonStudy(slug);
+  if (!lesson) notFound();
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      <Link href="/learn" className="text-sm text-[var(--accent)]">
+        ← All lessons
+      </Link>
+      <h1 className="text-2xl font-bold mt-2">{lesson.title}</h1>
+      <p className="text-[var(--muted)] mt-1">{lesson.summary}</p>
+
+      {/* Foundation explainer (Stage 0) */}
+      {lesson.foundation && (
+        <div className="mt-6 space-y-4">
+          {lesson.foundation.map((section) => (
+            <div key={section.heading} className="card">
+              <h3 className="font-semibold">{section.heading}</h3>
+              <p className="mt-1 text-sm whitespace-pre-line">{section.body}</p>
+              {section.examples && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {section.examples.map((ex, i) => (
+                    <div
+                      key={i}
+                      className="rounded-lg bg-[var(--surface-2)] px-3 py-2 text-sm"
+                    >
+                      <span className="hanzi text-lg mr-2">{ex.text}</span>
+                      <span className="text-[var(--muted)]">{ex.note}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Content items */}
+      {lesson.items.length > 0 && (
+        <div className="mt-6 space-y-3">
+          {lesson.items.map((item) => (
+            <div key={`${item.itemType}-${item.id}`} className="card">
+              <div className="flex items-baseline gap-3 flex-wrap">
+                <span className="hanzi text-2xl font-semibold">{item.primary}</span>
+                {item.pinyin && (
+                  <span className="text-[var(--accent)]">{item.pinyin}</span>
+                )}
+                <span className="text-[var(--muted)]">{item.meaning}</span>
+                <span className="pill ml-auto">{item.itemType}</span>
+              </div>
+
+              {item.extra?.structure && (
+                <p className="mt-2 text-sm">
+                  <span className="text-[var(--muted)]">Structure: </span>
+                  <code>{item.extra.structure}</code>
+                </p>
+              )}
+              {item.extra?.strokeCount ? (
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  {item.extra.strokeCount} strokes
+                  {item.extra.components?.length
+                    ? ` · components: ${item.extra.components.join(" ")}`
+                    : ""}
+                </p>
+              ) : null}
+              {item.extra?.examples && item.extra.examples.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {item.extra.examples.map((ex, i) => (
+                    <li key={i} className="text-sm">
+                      <span className="hanzi">{ex.simplified}</span>{" "}
+                      <span className="text-[var(--accent)]">{ex.pinyin}</span>{" "}
+                      <span className="text-[var(--muted)]">— {ex.english}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-8 border-t border-[var(--border)] pt-6">
+        <p className="text-sm text-[var(--muted)] mb-3">
+          When you&apos;ve studied these, add them to your spaced-repetition deck.
+          You&apos;ll see them in Review, scheduled by the FSRS algorithm.
+        </p>
+        <StartReviewsButton lessonId={lesson.id} />
+      </div>
+    </div>
+  );
+}

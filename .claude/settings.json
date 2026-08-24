@@ -24,7 +24,19 @@
       "Bash(node -e 'const f=require\\(\"ts-fsrs\"\\); console.log\\(\"exports:\", Object.keys\\(f\\).join\\(\", \"\\)\\)')",
       "Bash(node -e 'const {Rating,State}=require\\(\"ts-fsrs\"\\); console.log\\(\"Rating\",JSON.stringify\\(Rating\\)\\); console.log\\(\"State\",JSON.stringify\\(State\\)\\)')",
       "Bash(node -e 'const {fsrs,createEmptyCard,Rating}=require\\(\"ts-fsrs\"\\); const f=fsrs\\(\\); const c=createEmptyCard\\(new Date\\(\\)\\); const r=f.next\\(c,new Date\\(\\),Rating.Good\\); console.log\\(\"keys of next\\(\\):\",Object.keys\\(r\\)\\); console.log\\(\"card keys:\",Object.keys\\(r.card\\)\\); console.log\\(\"due-now days:\", Math.round\\(\\(r.card.due-c.due\\)/86400000\\)\\);')",
-      "Bash(node -e 'const {fsrs,createEmptyCard,Rating}=require\\(\"ts-fsrs\"\\); const f=fsrs\\(\\); const c=createEmptyCard\\(new Date\\(\\)\\); const r=f.next\\(c,new Date\\(\\),Rating.Good\\); console.log\\(\"learning_steps value:\",JSON.stringify\\(r.card.learning_steps\\),\"type:\",typeof r.card.learning_steps\\); console.log\\(\"stability type\",typeof r.card.stability, \"state\", r.card.state\\);')"
+      "Bash(node -e 'const {fsrs,createEmptyCard,Rating}=require\\(\"ts-fsrs\"\\); const f=fsrs\\(\\); const c=createEmptyCard\\(new Date\\(\\)\\); const r=f.next\\(c,new Date\\(\\),Rating.Good\\); console.log\\(\"learning_steps value:\",JSON.stringify\\(r.card.learning_steps\\),\"type:\",typeof r.card.learning_steps\\); console.log\\(\"stability type\",typeof r.card.stability, \"state\", r.card.state\\);')",
+      "Bash(export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin)",
+      "Bash(pkill -f \"next dev\")",
+      "Bash(echo \"=== zsh login which pnpm ===\")",
+      "Bash(zsh -lic 'which pnpm')",
+      "Bash(zsh -lic 'echo $PNPM_HOME')",
+      "Bash(/usr/bin/node -e ' *)",
+      "Bash(export PATH=/home/dark/.nvm/versions/node/v22.18.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin)",
+      "Bash(/usr/bin/pkill -f \"next dev\")",
+      "Bash(/usr/bin/pkill -f \"next-server\")",
+      "Bash(echo \"dev stopped\")",
+      "Bash(echo \"=== lint ===\")",
+      "Bash(echo \"EXIT: $?\")"
     ]
   }
 }
