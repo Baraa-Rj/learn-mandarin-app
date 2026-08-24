@@ -20,7 +20,11 @@
       "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3000/)",
       "Bash(git add *)",
       "Bash(grep -iE '\\\\.env$|dev\\\\.db')",
-      "Bash(pnpm db:seed)"
+      "Bash(pnpm db:seed)",
+      "Bash(node -e 'const f=require\\(\"ts-fsrs\"\\); console.log\\(\"exports:\", Object.keys\\(f\\).join\\(\", \"\\)\\)')",
+      "Bash(node -e 'const {Rating,State}=require\\(\"ts-fsrs\"\\); console.log\\(\"Rating\",JSON.stringify\\(Rating\\)\\); console.log\\(\"State\",JSON.stringify\\(State\\)\\)')",
+      "Bash(node -e 'const {fsrs,createEmptyCard,Rating}=require\\(\"ts-fsrs\"\\); const f=fsrs\\(\\); const c=createEmptyCard\\(new Date\\(\\)\\); const r=f.next\\(c,new Date\\(\\),Rating.Good\\); console.log\\(\"keys of next\\(\\):\",Object.keys\\(r\\)\\); console.log\\(\"card keys:\",Object.keys\\(r.card\\)\\); console.log\\(\"due-now days:\", Math.round\\(\\(r.card.due-c.due\\)/86400000\\)\\);')",
+      "Bash(node -e 'const {fsrs,createEmptyCard,Rating}=require\\(\"ts-fsrs\"\\); const f=fsrs\\(\\); const c=createEmptyCard\\(new Date\\(\\)\\); const r=f.next\\(c,new Date\\(\\),Rating.Good\\); console.log\\(\"learning_steps value:\",JSON.stringify\\(r.card.learning_steps\\),\"type:\",typeof r.card.learning_steps\\); console.log\\(\"stability type\",typeof r.card.stability, \"state\", r.card.state\\);')"
     ]
   }
 }
