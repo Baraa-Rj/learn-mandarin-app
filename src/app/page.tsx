@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { auth } from "@/auth";
+import { assembleDashboard } from "@/services/dashboard";
+import { TodayPlan } from "@/components/dashboard/TodayPlan";
 
 const PILLARS = [
   ["Pinyin & Tones", "Hear and produce mā má mǎ mà — the foundation."],
@@ -12,6 +14,12 @@ const PILLARS = [
 
 export default async function HomePage() {
   const session = await auth();
+
+  // Logged-in learners get the "Today's Mandarin" dashboard (§69).
+  if (session?.user?.id) {
+    const dashboard = await assembleDashboard(session.user.id);
+    return <TodayPlan data={dashboard} />;
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">

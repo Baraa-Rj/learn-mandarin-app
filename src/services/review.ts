@@ -11,6 +11,7 @@ import {
   DEFAULT_QUEUE_OPTIONS,
   type QueueCard,
 } from "@/domain/review/queue";
+import { touchStudyStreak } from "./dashboard";
 
 // ---- DB row <-> SrsCardState ----------------------------------------------
 
@@ -192,6 +193,9 @@ export async function gradeCard(
       },
     }),
   ]);
+
+  // Reviewing counts as studying today — roll the streak forward (§44).
+  await touchStudyStreak(userId, now);
 
   return next;
 }
