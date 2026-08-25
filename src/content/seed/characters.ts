@@ -111,4 +111,22 @@ export const CHARACTERS: SeedCharacter[] = [
   { hanzi: "起", pinyin: "qǐ", tone: 3, meaning: "to rise; to get up", radical: "走", components: ["走", "己"], strokeCount: 10, hskLevel: 1, frequencyRank: 90, commonWords: ["对不起", "一起", "起来"] },
   { hanzi: "关", pinyin: "guān", tone: 1, meaning: "to close; to concern", radical: "丷", components: ["丷", "天"], strokeCount: 6, hskLevel: 2, frequencyRank: 130, commonWords: ["关系", "关门", "关心"] },
   { hanzi: "系", pinyin: "xì", tone: 4, meaning: "connection; system", radical: "糸", components: ["丿", "糸"], strokeCount: 7, hskLevel: 2, frequencyRank: 200, commonWords: ["关系", "联系", "系统"] },
+
+  // Phase 3 — Family & people batch: characters introduced by the family lesson.
+  { hanzi: "子", pinyin: "zǐ", tone: 3, meaning: "child; son; seed", radical: "子", components: ["子"], strokeCount: 3, hskLevel: 1, frequencyRank: 70, commonWords: ["儿子", "孩子", "子女"] },
+  { hanzi: "女", pinyin: "nǚ", tone: 3, meaning: "woman; female", radical: "女", components: ["女"], strokeCount: 3, hskLevel: 1, frequencyRank: 60, commonWords: ["女儿", "女人", "女生"] },
+  { hanzi: "爸", pinyin: "bà", tone: 4, meaning: "dad; father", radical: "父", components: ["父", "巴"], strokeCount: 8, hskLevel: 1, frequencyRank: 300, commonWords: ["爸爸"] },
+  { hanzi: "妈", pinyin: "mā", tone: 1, meaning: "mom; mother", radical: "女", components: ["女", "马"], strokeCount: 6, hskLevel: 1, frequencyRank: 300, commonWords: ["妈妈"] },
+  { hanzi: "哥", pinyin: "gē", tone: 1, meaning: "older brother", radical: "口", components: ["可", "可"], strokeCount: 10, hskLevel: 1, frequencyRank: 350, commonWords: ["哥哥"] },
+  { hanzi: "姐", pinyin: "jiě", tone: 3, meaning: "older sister", radical: "女", components: ["女", "且"], strokeCount: 8, hskLevel: 1, frequencyRank: 360, commonWords: ["姐姐"] },
+  { hanzi: "弟", pinyin: "dì", tone: 4, meaning: "younger brother", radical: "弓", components: ["丷", "弓", "丿"], strokeCount: 7, hskLevel: 1, frequencyRank: 370, commonWords: ["弟弟"] },
+  { hanzi: "妹", pinyin: "mèi", tone: 4, meaning: "younger sister", radical: "女", components: ["女", "未"], strokeCount: 8, hskLevel: 1, frequencyRank: 380, commonWords: ["妹妹"] },
+  { hanzi: "儿", pinyin: "ér", tone: 2, meaning: "child; son", radical: "儿", components: ["儿"], strokeCount: 2, hskLevel: 1, frequencyRank: 90, commonWords: ["儿子", "女儿"] },
+  { hanzi: "医", pinyin: "yī", tone: 1, meaning: "medicine; to heal", radical: "匚", components: ["匚", "矢"], strokeCount: 7, hskLevel: 1, frequencyRank: 400, commonWords: ["医生", "医院"] },
+  { hanzi: "岁", pinyin: "suì", tone: 4, meaning: "year (of age)", radical: "山", components: ["山", "夕"], strokeCount: 6, hskLevel: 1, frequencyRank: 500, commonWords: ["岁数"] },
+  { hanzi: "叫", pinyin: "jiào", tone: 4, meaning: "to call; to be named", radical: "口", components: ["口", "丩"], strokeCount: 5, hskLevel: 1, frequencyRank: 200, commonWords: ["叫做", "名叫"] },
+  { hanzi: "认", pinyin: "rèn", tone: 4, meaning: "to recognize; to know", radical: "讠", components: ["讠", "人"], strokeCount: 4, hskLevel: 1, frequencyRank: 300, commonWords: ["认识", "认为", "认真"] },
+  { hanzi: "识", pinyin: "shí", tone: 2, meaning: "to know; knowledge", radical: "讠", components: ["讠", "只"], strokeCount: 7, hskLevel: 1, frequencyRank: 350, commonWords: ["认识", "知识"] },
+  { hanzi: "高", pinyin: "gāo", tone: 1, meaning: "tall; high", radical: "高", components: ["高"], strokeCount: 10, hskLevel: 1, frequencyRank: 150, commonWords: ["高兴", "高中", "高大"] },
+  { hanzi: "兴", pinyin: "xìng", tone: 4, meaning: "mood; interest (xīng: to flourish)", radical: "八", components: ["丷", "八"], strokeCount: 6, hskLevel: 1, frequencyRank: 250, commonWords: ["高兴", "兴趣"] },
 ];
