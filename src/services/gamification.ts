@@ -48,11 +48,16 @@ function cardState(row: ReviewCard): SrsCardState {
 }
 
 /**
- * Grant XP idempotently. The (userId, source, refId) uniqueness is the guard: a
- * repeated action (rapid taps, re-running the same lesson, re-grading a card the
- * same day) records nothing new and adds no XP. `amount` may be 0 — the event is
- * still recorded so the action counts toward daily-activity goals, but the XP
- * total is untouched. Returns how much was actually awarded (0 if a no-op).
+ * Grant XP idempotently, with "best-amount-wins" upgrade. The (userId, source,
+ * refId) uniqueness is the guard:
+ *  - First time: record the event; if amount>0, add it to the XP total.
+ *  - Same refId again with a HIGHER amount (e.g. a wrong attempt recorded 0, then
+ *    a retry gets it right): upgrade the event and add only the delta. This makes
+ *    the Mistake→Retry→Mastery loop reward the eventual correct answer once,
+ *    while still capping XP at the legitimate maximum (no farming).
+ *  - Same or lower amount: no-op.
+ * amount may be 0 (a wrong attempt) — the event is still recorded so the action
+ * counts toward daily-activity goals. Returns how much was actually awarded.
  */
 export async function awardXp(
   userId: string,
@@ -62,23 +67,40 @@ export async function awardXp(
   now: Date = new Date(),
 ): Promise<{ awarded: number }> {
   const day = dayKey(now);
+
+  // Fast path — first-ever grant for this (source, refId). A batched atomic
+  // transaction (not interactive) so heavy concurrent writes don't lock on
+  // SQLite. A concurrent duplicate loses the unique race and is caught below.
   try {
     if (amount > 0) {
       await prisma.$transaction([
         prisma.xpEvent.create({ data: { userId, source, refId, amount, day } }),
-        prisma.profile.update({
-          where: { userId },
-          data: { xp: { increment: amount } },
-        }),
+        prisma.profile.update({ where: { userId }, data: { xp: { increment: amount } } }),
       ]);
     } else {
       await prisma.xpEvent.create({ data: { userId, source, refId, amount: 0, day } });
     }
     return { awarded: amount > 0 ? amount : 0 };
   } catch (e) {
-    if (isUniqueViolation(e)) return { awarded: 0 }; // already granted
-    throw e;
+    if (!isUniqueViolation(e)) throw e;
+    // Event already exists → fall through to the upgrade path.
   }
+
+  // Upgrade path (rare: a wrong attempt recorded 0, now a correct retry). A
+  // conditional updateMany (amount < new) means only ONE racing upgrade wins, so
+  // the delta is applied exactly once without an interactive transaction.
+  const existing = await prisma.xpEvent.findUnique({
+    where: { userId_source_refId: { userId, source, refId } },
+  });
+  if (!existing || amount <= existing.amount) return { awarded: 0 };
+  const delta = amount - existing.amount;
+  const res = await prisma.xpEvent.updateMany({
+    where: { id: existing.id, amount: { lt: amount } },
+    data: { amount },
+  });
+  if (res.count === 0) return { awarded: 0 }; // lost the upgrade race
+  await prisma.profile.update({ where: { userId }, data: { xp: { increment: delta } } });
+  return { awarded: delta };
 }
 
 // ---- daily stats -----------------------------------------------------------

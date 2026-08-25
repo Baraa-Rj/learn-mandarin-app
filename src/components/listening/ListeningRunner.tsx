@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSpeech } from "@/components/audio/useSpeech";
 import { useSfx } from "@/lib/audio/useSfx";
+import { useHaptics } from "@/lib/audio/useHaptics";
 import { useGameFeedback } from "@/components/gamification/GamificationProvider";
+import { CountUp } from "@/components/gamification/CountUp";
 import type { GameFeedback } from "@/domain/gamification/events";
 import type { ListeningItemView } from "@/services/listening";
 
@@ -15,90 +17,189 @@ type Feedback = {
   pinyin: string;
 } | null;
 
+function EqBars() {
+  return (
+    <span className="eq" aria-hidden>
+      <span />
+      <span />
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
 export function ListeningRunner({ items }: { items: ListeningItemView[] }) {
   const { supported, hasChineseVoice, speaking, speak } = useSpeech();
   const sfx = useSfx();
+  const haptics = useHaptics();
   const { report } = useGameFeedback();
+
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState("");
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [score, setScore] = useState({ correct: 0, total: 0 });
+  const [selected, setSelected] = useState<string | null>(null);
+  const [plays, setPlays] = useState(0);
+  const [attemptsThisQ, setAttemptsThisQ] = useState(0);
+  const [totals, setTotals] = useState({ firstTryCorrect: 0, answered: 0 });
+  const [sessionXp, setSessionXp] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
 
   const item = items[index];
   const finished = !item;
-  useEffect(() => {
-    if (finished) sfx.complete();
-  }, [finished, sfx]);
 
-  if (!item) {
+  useEffect(() => {
+    if (finished) {
+      sfx.complete();
+      haptics.success();
+    }
+  }, [finished, sfx, haptics]);
+
+  function play(rate: "normal" | "slow") {
+    if (!item) return;
+    setPlays((p) => p + 1);
+    haptics.select();
+    void speak(item.audioText, rate);
+  }
+
+  if (finished) {
+    const accuracy =
+      totals.answered > 0
+        ? Math.round((totals.firstTryCorrect / totals.answered) * 100)
+        : 0;
     return (
-      <div className="card text-center py-10">
-        <p className="text-lg font-semibold">Listening session complete 🎧</p>
-        <p className="text-[var(--muted)] mt-1">
-          {score.correct}/{score.total} correct. Your listening skill was updated.
+      <div className="card text-center py-8 enter-up">
+        <div className="completion-emoji">🎧</div>
+        <p className="text-xl font-bold mt-2">Listening session complete!</p>
+        <div className="grid grid-cols-3 gap-2 mt-5">
+          <div className="stat-tile">
+            <p className="text-2xl font-bold text-[var(--success)]">
+              +<CountUp value={sessionXp} />
+            </p>
+            <p className="text-xs text-[var(--muted)]">XP earned</p>
+          </div>
+          <div className="stat-tile">
+            <p className="text-2xl font-bold">
+              <CountUp value={accuracy} />%
+            </p>
+            <p className="text-xs text-[var(--muted)]">first-try accuracy</p>
+          </div>
+          <div className="stat-tile">
+            <p className="text-2xl font-bold">{totals.answered}</p>
+            <p className="text-xs text-[var(--muted)]">items</p>
+          </div>
+        </div>
+        <p className="text-sm text-[var(--muted)] mt-4">
+          Your listening skill was updated. Missed items are in your review deck.
         </p>
-        <Link href="/learn" className="btn btn-primary mt-4 inline-block">
-          Keep learning
-        </Link>
+        <div className="mt-5 flex justify-center gap-3">
+          <Link href="/review" className="btn btn-primary">
+            Go to Review →
+          </Link>
+          <Link href="/learn" className="btn">
+            Keep learning
+          </Link>
+        </div>
       </div>
     );
   }
 
   async function submit(value: string) {
-    if (feedback) return;
+    if (feedback || submitting) return;
+    setSubmitting(true);
+    setSelected(value);
     const res = await fetch("/api/listen/grade", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ exerciseId: item.id, response: value }),
     });
-    const data: Feedback & { feedback?: GameFeedback } = await res.json();
+    const data: NonNullable<Feedback> & { feedback?: GameFeedback } =
+      await res.json();
+    setSubmitting(false);
     setFeedback(data);
-    setScore((s) => ({
-      correct: s.correct + (data?.correct ? 1 : 0),
-      total: s.total + 1,
-    }));
-    if (data?.correct) sfx.correct();
-    else sfx.wrong();
-    report(data?.feedback);
+
+    const firstTry = attemptsThisQ === 0;
+    setAttemptsThisQ((a) => a + 1);
+    if (firstTry) {
+      setTotals((t) => ({
+        firstTryCorrect: t.firstTryCorrect + (data.correct ? 1 : 0),
+        answered: t.answered + 1,
+      }));
+    }
+    if (data.correct) {
+      sfx.correct();
+      haptics.correct();
+      setSessionXp((x) => x + (data.feedback?.xpAwarded ?? 0));
+    } else {
+      sfx.wrong();
+      haptics.wrong();
+    }
+    report(data.feedback);
   }
 
   function next() {
     setIndex((i) => i + 1);
     setTyped("");
     setFeedback(null);
+    setSelected(null);
+    setPlays(0);
+    setAttemptsThisQ(0);
   }
+
+  function retry() {
+    setFeedback(null);
+    setSelected(null);
+    setTyped("");
+    play("slow");
+  }
+
+  const progressPct = Math.round((index / items.length) * 100);
 
   return (
     <div>
-      <div className="flex justify-between text-sm text-[var(--muted)] mb-3">
-        <span>
-          Item {index + 1} / {items.length}
-        </span>
-        <span className="pill">Level {item.level}</span>
+      <div className="mb-3">
+        <div className="flex justify-between text-sm text-[var(--muted)] mb-1">
+          <span>
+            Item {index + 1} / {items.length}
+          </span>
+          <span className="pill">Level {item.level}</span>
+        </div>
+        <div className="bar-track">
+          <div className="bar-fill" style={{ width: `${Math.max(2, progressPct)}%` }} />
+        </div>
       </div>
 
-      <div className="card space-y-4">
-        <p className="text-sm text-[var(--muted)]">{item.promptEnglish}</p>
+      <div className="card space-y-4 enter-up" key={item.id}>
+        <p className="text-sm text-[var(--muted)] text-center">{item.promptEnglish}</p>
 
-        {/* Audio-first: play before revealing text */}
-        <div className="flex items-center justify-center gap-2">
+        {/* Audio-first: a prominent orb that animates while playing */}
+        <div className="flex flex-col items-center gap-3">
           {supported ? (
             <>
               <button
-                className="btn btn-primary"
-                onClick={() => speak(item.audioText, "normal")}
+                className={`audio-orb ${speaking ? "playing" : ""}`}
+                onClick={() => play("normal")}
+                aria-label="Play audio"
+                title="Play"
               >
-                {speaking ? "🔊…" : "🔊 Play"}
+                {speaking ? <EqBars /> : "▶︎"}
               </button>
-              <button
-                className="btn"
-                onClick={() => speak(item.audioText, "slow")}
-              >
-                🐢 Slow
-              </button>
+              <div className="flex items-center gap-2">
+                <button className="btn" onClick={() => play("normal")}>
+                  🔊 Replay
+                </button>
+                <button className="btn" onClick={() => play("slow")}>
+                  🐢 Slow
+                </button>
+                {plays > 0 && (
+                  <span className="text-xs text-[var(--muted)]">
+                    played {plays}×
+                  </span>
+                )}
+              </div>
             </>
           ) : (
-            <p className="text-sm text-[var(--warning)]">
+            <p className="text-sm text-[var(--warning)] text-center">
               Your browser has no speech synthesis. The text is shown below as a
               fallback.
             </p>
@@ -135,16 +236,34 @@ export function ListeningRunner({ items }: { items: ListeningItemView[] }) {
           </form>
         ) : (
           <div className="grid gap-2">
-            {item.choices.map((c, i) => (
-              <button
-                key={i}
-                className="btn justify-start"
-                disabled={!!feedback}
-                onClick={() => submit(c)}
-              >
-                {c}
-              </button>
-            ))}
+            {item.choices.map((c, i) => {
+              let cls = "choice";
+              let mark = "";
+              if (feedback) {
+                const isCorrect = c === feedback.answer;
+                const isSelected = c === selected;
+                if (isCorrect) {
+                  cls = "choice choice-correct";
+                  mark = "✓";
+                } else if (isSelected) {
+                  cls = "choice choice-wrong";
+                  mark = "✗";
+                } else {
+                  cls = "choice choice-muted";
+                }
+              }
+              return (
+                <button
+                  key={i}
+                  className={cls}
+                  disabled={!!feedback || submitting}
+                  onClick={() => submit(c)}
+                >
+                  <span>{c}</span>
+                  {mark && <span className="choice-mark">{mark}</span>}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -156,15 +275,32 @@ export function ListeningRunner({ items }: { items: ListeningItemView[] }) {
                 : "bg-[var(--danger)]/15 text-[var(--danger)] answer-wrong"
             }`}
           >
-            <p>
-              {feedback.correct ? "✓ Correct!" : "✗ Not quite."} You heard:{" "}
+            <p className="font-semibold">
+              {feedback.correct ? "✓ Correct!" : "Not quite."}
+            </p>
+            <p className="mt-1">
+              You heard:{" "}
               <span className="hanzi font-semibold">{feedback.simplified}</span>{" "}
               <span className="text-[var(--accent)]">{feedback.pinyin}</span>
             </p>
-            {!feedback.correct && <p className="mt-1">Answer: {feedback.answer}</p>}
-            <button className="btn mt-3" onClick={next}>
-              Continue →
-            </button>
+            {!feedback.correct && (
+              <p className="mt-1">
+                Answer: <span className="font-semibold">{feedback.answer}</span>
+              </p>
+            )}
+            <div className="mt-3 flex gap-2">
+              {!feedback.correct && (
+                <button className="btn" onClick={retry}>
+                  🐢 Hear it & try again
+                </button>
+              )}
+              <button
+                className={`btn ${feedback.correct ? "btn-primary" : ""}`}
+                onClick={next}
+              >
+                {index + 1 >= items.length ? "Finish" : "Continue"} →
+              </button>
+            </div>
           </div>
         )}
       </div>

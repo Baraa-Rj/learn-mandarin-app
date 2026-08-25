@@ -131,15 +131,14 @@ export async function gradeLessonExercise(
     await resolveMistakes(userId, result.expected);
   }
 
-  // XP for a correct answer only (wrong answers earn nothing). The correct
-  // answer uses a stable "correct slot" refId so it awards exactly once ever
-  // (re-running the lesson can't re-farm it, §7); a wrong answer records a
-  // separate 0-XP slot, so a later RETRY that gets it right still earns the
-  // correct-slot XP (Mistake → Understanding → Retry → Mastery, §7).
+  // XP for a correct answer only (wrong answers earn 0). One stable refId per
+  // exercise: a wrong attempt records 0, a later correct retry upgrades it to the
+  // full amount once (Mistake→Retry→Mastery), and re-running the lesson can't
+  // re-farm it (awardXp is best-amount-wins, §7).
   const feedback = await recordActivity(
     userId,
     "practice",
-    result.correct ? `${slug}:${exerciseId}` : `${slug}:${exerciseId}:wrong`,
+    `${slug}:${exerciseId}`,
     result.correct ? XP.practiceCorrect : 0,
     { countsAsStudy: true },
   );
