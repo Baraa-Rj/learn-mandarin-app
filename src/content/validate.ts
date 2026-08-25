@@ -20,19 +20,13 @@ export interface ContentReport {
 }
 
 // Component characters that appear in a word's `characterList` but are not yet
-// seeded as full `Character` rows (with stroke/radical data). This is tracked
-// debt, not an error: the curriculum currently teaches a subset of characters in
-// depth. The ratchet below fails if a NEW word introduces an undefined character
-// that isn't already on this list — so authoring can't silently break the
-// word→character graph — while letting the existing gap be closed gradually in
-// Phase 3. Shrink this list as characters gain full entries; never grow it.
-export const KNOWN_UNDECOMPOSED_CHARS = new Set<string>([
-  "再", "见", "习", "校", "老", "师", "朋", "友", "名", "字", "喜", "欢", "苹",
-  "果", "茶", "菜", "现", "在", "忙", "也", "都", "没", "要", "能", "东", "西",
-  "商", "店", "贵", "便", "宜", "价", "格", "块", "一", "二", "三", "工", "作",
-  "公", "司", "供", "应", "订", "单", "质", "量", "发", "货", "付", "款", "请",
-  "问", "对", "起", "关", "系",
-]);
+// seeded as full `Character` rows. Tracked debt, not an error: the ratchet below
+// fails if a NEW word introduces an undefined character that isn't on this list —
+// so authoring can't silently break the word→character graph. As of Phase 3 the
+// original gap is fully closed (every current component character has a Character
+// row), so this list is empty; add to it only as a deliberate, temporary marker
+// when landing a word ahead of its characters, and shrink it back to empty.
+export const KNOWN_UNDECOMPOSED_CHARS = new Set<string>([]);
 
 /** Non-neutral tone marks actually present in the pinyin, in order. */
 function pinyinToneMarks(pinyin: string): number[] {
