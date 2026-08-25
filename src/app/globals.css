@@ -332,6 +332,15 @@ body {
   justify-content: center;
 }
 
+/* Hide a scrollbar while keeping the element scrollable (used by the nav). */
+.no-scrollbar {
+  -ms-overflow-style: none; /* IE/Edge legacy */
+  scrollbar-width: none; /* Firefox */
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
 /* ---- Micro-interactions (§3 polish, not distraction) --------------------- */
 
 .btn:active:not(:disabled) {

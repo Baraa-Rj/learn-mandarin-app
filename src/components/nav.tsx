@@ -16,7 +16,7 @@ export function Nav() {
         <Link href="/" className="font-bold text-[var(--primary)] whitespace-nowrap">
           学 Mandarin
         </Link>
-        <nav className="flex-1 overflow-x-auto">
+        <nav className="flex-1 overflow-x-auto no-scrollbar">
           <ul className="flex items-center gap-1">
             {NAV_ITEMS.filter((i) => i.href !== "/").map((item) => {
               const active = pathname === item.href;
