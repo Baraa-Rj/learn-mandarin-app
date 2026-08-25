@@ -114,6 +114,11 @@ export function toClientExercise(ex: Exercise): Record<string, unknown> {
   delete clone.answer;
   delete clone.answerIndex;
   delete clone.acceptable;
+  // sound_to_char's written prompt IS the answer — the learner must identify it
+  // from audio alone, so never ship the prompt for that variant.
+  if (ex.kind === "mcq" && ex.variant === "sound_to_char") {
+    delete clone.prompt;
+  }
   return clone;
 }
 
@@ -140,11 +145,13 @@ export async function gradeLessonExercise(
 
   // Feed the result into the skill this exercise trains so the weakness
   // dashboard (§34) and the adaptive signal (§20) actually respond to practice.
+  // "tones" is tracked as its own micro-skill (§25), separate from pronunciation.
+  const microSkills = new Set(["production", "tones"]);
   await recordSkillAttempt(
     userId,
     exercise.skill,
     result.correct,
-    exercise.skill === "production" ? "micro" : "macro",
+    microSkills.has(exercise.skill) ? "micro" : "macro",
   );
 
   if (!result.correct && result.mistake) {
@@ -159,11 +166,16 @@ export async function gradeLessonExercise(
     });
 
     // Make sure the underlying vocab is in review so the learner sees it again.
+    // Tone ID is ear-training, so it re-surfaces on the listening dimension.
     if (exercise.itemRef.itemType === "vocabulary") {
-      await ensureReviewCard(userId, "vocabulary", exercise.itemRef.itemId, "recall");
+      const dimension = exercise.kind === "tone_id" ? "listening" : "recall";
+      await ensureReviewCard(userId, "vocabulary", exercise.itemRef.itemId, dimension);
     }
   } else if (result.correct && exercise.kind !== "mcq") {
-    await resolveMistakes(userId, result.expected);
+    // Resolve by the pattern the mistake was recorded under: tone mistakes key on
+    // the hanzi, everything else on the expected answer text.
+    const pattern = exercise.kind === "tone_id" ? exercise.hanzi : result.expected;
+    await resolveMistakes(userId, pattern);
   }
 
   // XP for a correct answer only (wrong answers earn 0). One stable refId per

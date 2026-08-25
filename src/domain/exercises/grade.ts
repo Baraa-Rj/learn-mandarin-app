@@ -64,6 +64,16 @@ export function gradeExercise(
       };
     }
 
+    case "tone_id": {
+      const correct = normalize(exercise.answer) === normalizedResponse;
+      return {
+        correct,
+        expected: exercise.answer,
+        normalizedResponse,
+        mistake: correct ? undefined : { type: "tones", pattern: exercise.hanzi },
+      };
+    }
+
     case "translate": {
       const candidates = [exercise.answer, ...(exercise.acceptable ?? [])].map(
         normalize,

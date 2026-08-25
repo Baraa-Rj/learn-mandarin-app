@@ -9,6 +9,8 @@ const LABELS: Record<string, string> = {
   pronunciation: "Pronunciation",
   grammar: "Grammar",
   vocabulary: "Vocabulary",
+  tones: "Tones",
+  production: "Production",
 };
 
 /**

@@ -6,7 +6,8 @@ export type ExerciseKind =
   | "mcq"
   | "fill_blank"
   | "word_order"
-  | "translate";
+  | "translate"
+  | "tone_id";
 
 export interface BaseExercise {
   id: string;
@@ -18,10 +19,27 @@ export interface BaseExercise {
   instruction: string;
 }
 
+/**
+ * Recognition MCQ variants (§5,§8). One shape, several directions, so the UI can
+ * style the prompt/choices and decide whether to play audio:
+ *  - meaning:        hanzi → English meaning
+ *  - pinyin_to_char: pinyin → hanzi
+ *  - char_to_pinyin: hanzi → pinyin
+ *  - sound_to_char:  audio → hanzi (prompt hidden; learner hears it)
+ */
+export type McqVariant =
+  | "meaning"
+  | "pinyin_to_char"
+  | "char_to_pinyin"
+  | "sound_to_char";
+
 export interface McqExercise extends BaseExercise {
   kind: "mcq";
+  variant: McqVariant;
   prompt: string;
   promptPinyin?: string;
+  /** For sound_to_char: what TTS speaks. The written prompt is withheld. */
+  audioText?: string;
   choices: string[];
   answerIndex: number;
 }
@@ -51,11 +69,29 @@ export interface TranslateExercise extends BaseExercise {
   acceptable?: string[]; // alternative correct answers
 }
 
+/**
+ * Tone identification (§6): hear a single syllable and pick its tone. The toned
+ * pinyin is deliberately withheld from the client (it would give the tone away);
+ * the learner sees the hanzi + toneless pinyin and hears the audio. `answer` is
+ * the tone number as a string ("0" neutral … "4"); `choices` are tone numbers.
+ */
+export interface ToneIdExercise extends BaseExercise {
+  kind: "tone_id";
+  hanzi: string;
+  /** Toneless pinyin, safe to show (e.g. "ma"). */
+  pinyinPlain: string;
+  /** What TTS should speak — the hanzi carries the real tone. */
+  audioText: string;
+  choices: string[]; // tone numbers as strings, e.g. ["1","2","3","4"]
+  answer: string; // the correct tone number as a string
+}
+
 export type Exercise =
   | McqExercise
   | FillBlankExercise
   | WordOrderExercise
-  | TranslateExercise;
+  | TranslateExercise
+  | ToneIdExercise;
 
 export interface GradeResult {
   correct: boolean;

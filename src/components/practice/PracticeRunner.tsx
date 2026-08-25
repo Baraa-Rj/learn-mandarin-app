@@ -11,13 +11,23 @@ import {
   DIFFICULTY_META,
   type Difficulty,
 } from "@/domain/exercises/difficulty";
+import { TONE_INFO } from "@/domain/pinyin/tone";
 import type { GameFeedback } from "@/domain/gamification/events";
+import { SpeakButton } from "@/components/audio/SpeakButton";
+import { useSpeech } from "@/components/audio/useSpeech";
 
 // Client-side exercise shape (answers stripped server-side).
+type McqVariant =
+  | "meaning"
+  | "pinyin_to_char"
+  | "char_to_pinyin"
+  | "sound_to_char";
+
 interface ClientExercise {
   id: string;
-  kind: "mcq" | "fill_blank" | "word_order" | "translate";
+  kind: "mcq" | "fill_blank" | "word_order" | "translate" | "tone_id";
   instruction: string;
+  variant?: McqVariant;
   prompt?: string;
   promptPinyin?: string;
   choices?: string[];
@@ -27,6 +37,18 @@ interface ClientExercise {
   tokens?: string[];
   source?: string;
   direction?: "en2zh" | "zh2en";
+  // tone_id + sound_to_char
+  hanzi?: string;
+  pinyinPlain?: string;
+  audioText?: string;
+}
+
+/** Choices are Chinese characters for these directions (render in hanzi font). */
+function choicesAreHanzi(ex: ClientExercise): boolean {
+  return (
+    ex.kind === "mcq" &&
+    (ex.variant === "pinyin_to_char" || ex.variant === "sound_to_char")
+  );
 }
 
 type Feedback = { correct: boolean; expected: string } | null;
@@ -36,6 +58,7 @@ const KIND_LABEL: Record<ClientExercise["kind"], string> = {
   fill_blank: "Fill the blank",
   word_order: "Build the sentence",
   translate: "Translate",
+  tone_id: "Tone",
 };
 
 export function PracticeRunner({
@@ -66,6 +89,7 @@ export function PracticeRunner({
   const sfx = useSfx();
   const haptics = useHaptics();
   const { report } = useGameFeedback();
+  const { speak, supported: ttsSupported } = useSpeech();
 
   const ex = exercises[index];
   const finished = !ex;
@@ -76,6 +100,20 @@ export function PracticeRunner({
       haptics.success();
     }
   }, [finished, sfx, haptics]);
+
+  // Tone ID is ear-training: play the syllable automatically when it appears so
+  // the learner hears before choosing. Practice always starts after a click, so
+  // the browser's autoplay gate is already satisfied.
+  useEffect(() => {
+    const audioFirst =
+      ex?.kind === "tone_id" ||
+      (ex?.kind === "mcq" && ex.variant === "sound_to_char");
+    if (audioFirst && ex?.audioText && ttsSupported) {
+      speak(ex.audioText, "normal");
+    }
+    // Only re-fire when the question changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ex?.id]);
 
   const remainingTokens = useMemo(() => {
     if (!ex?.tokens) return [];
@@ -238,12 +276,29 @@ export function PracticeRunner({
       <div className="card space-y-4 enter-up" key={ex.id}>
         <p className="text-sm text-[var(--muted)]">{ex.instruction}</p>
 
-        {/* Prompt */}
+        {/* MCQ prompt — styled by direction (§5,§8) */}
         {ex.kind === "mcq" && (
           <div className="text-center">
-            <p className="hanzi text-3xl font-semibold">{ex.prompt}</p>
-            {ex.promptPinyin && (
-              <p className="text-[var(--accent)]">{ex.promptPinyin}</p>
+            {ex.variant === "sound_to_char" ? (
+              <div className="space-y-1">
+                <p className="text-4xl" aria-hidden>🔊</p>
+                <div className="flex justify-center">
+                  {ex.audioText && <SpeakButton text={ex.audioText} />}
+                </div>
+              </div>
+            ) : ex.variant === "pinyin_to_char" ? (
+              <p className="text-3xl font-semibold text-[var(--accent)]">
+                {ex.prompt}
+              </p>
+            ) : (
+              <>
+                {/* meaning + char_to_pinyin both show the hanzi prompt */}
+                <p className="hanzi text-3xl font-semibold">{ex.prompt}</p>
+                {/* Only show pinyin when it isn't the answer being asked for. */}
+                {ex.variant !== "char_to_pinyin" && ex.promptPinyin && (
+                  <p className="text-[var(--accent)]">{ex.promptPinyin}</p>
+                )}
+              </>
             )}
           </div>
         )}
@@ -260,6 +315,20 @@ export function PracticeRunner({
         {ex.kind === "translate" && <p className="text-lg">{ex.source}</p>}
         {ex.kind === "word_order" && (
           <p className="text-sm text-[var(--muted)]">{ex.english}</p>
+        )}
+        {ex.kind === "tone_id" && (
+          <div className="text-center space-y-2">
+            <p className="hanzi text-5xl font-semibold">{ex.hanzi}</p>
+            {ex.pinyinPlain && (
+              <p className="text-[var(--muted)] text-sm">
+                {ex.pinyinPlain}
+                <span className="opacity-60"> — which tone?</span>
+              </p>
+            )}
+            <div className="flex justify-center">
+              {ex.audioText && <SpeakButton text={ex.audioText} />}
+            </div>
+          </div>
         )}
 
         {/* MCQ — mini-game choices with correct/wrong reveal */}
@@ -288,7 +357,56 @@ export function PracticeRunner({
                   className={cls}
                   onClick={() => submit(String(i), i)}
                 >
-                  <span>{c}</span>
+                  <span className={choicesAreHanzi(ex) ? "hanzi text-xl" : ""}>
+                    {c}
+                  </span>
+                  {mark && <span className="choice-mark">{mark}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Tone ID — pick the tone with its contour + hint */}
+        {ex.kind === "tone_id" && ex.choices && (
+          <div className="grid grid-cols-2 gap-2">
+            {ex.choices.map((c, i) => {
+              const info = TONE_INFO[Number(c)] ?? {
+                label: c,
+                contour: "",
+                hint: "",
+              };
+              let cls = "choice";
+              let mark = "";
+              if (feedback) {
+                const isCorrect = normalize(c) === normalize(feedback.expected);
+                const isSelected = i === selected;
+                if (isCorrect) {
+                  cls = "choice choice-correct";
+                  mark = "✓";
+                } else if (isSelected) {
+                  cls = "choice choice-wrong";
+                  mark = "✗";
+                } else {
+                  cls = "choice choice-muted";
+                }
+              }
+              return (
+                <button
+                  key={i}
+                  disabled={!!feedback || submitting}
+                  className={cls}
+                  onClick={() => submit(c, i)}
+                >
+                  <span>
+                    <span className="text-xl mr-2" aria-hidden>
+                      {info.contour}
+                    </span>
+                    {info.label}{" "}
+                    <span className="text-[var(--muted)] text-xs">
+                      ({info.hint})
+                    </span>
+                  </span>
                   {mark && <span className="choice-mark">{mark}</span>}
                 </button>
               );
@@ -383,7 +501,19 @@ export function PracticeRunner({
                 <p className="font-semibold">Not quite.</p>
                 <p className="mt-1">
                   Correct answer:{" "}
-                  <span className="hanzi font-semibold">{feedback.expected}</span>
+                  {ex.kind === "tone_id" ? (
+                    <span className="font-semibold">
+                      {(TONE_INFO[Number(feedback.expected)]?.label ??
+                        feedback.expected) + " tone"}{" "}
+                      <span aria-hidden>
+                        {TONE_INFO[Number(feedback.expected)]?.contour}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="hanzi font-semibold">
+                      {feedback.expected}
+                    </span>
+                  )}
                 </p>
                 <p className="text-[var(--muted)] mt-1">
                   Saved to your review deck — you&apos;ll see it again. Give it
