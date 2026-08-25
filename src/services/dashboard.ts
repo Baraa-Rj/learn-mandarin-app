@@ -4,6 +4,7 @@ import { MACRO_SKILLS } from "@/domain/profile/types";
 import { overallLevel, fluencyStage } from "@/domain/progress/fluency";
 import { topMistakes } from "./mistakes";
 import { getGamificationSummary, type GamificationSummary } from "./gamification";
+import { getLearningPath } from "./path";
 
 export interface Dashboard {
   name: string;
@@ -16,6 +17,9 @@ export interface Dashboard {
   weakest: { key: string; label: string; score: number }[];
   mistakes: { type: string; pattern: string; severity: string; frequency: number }[];
   game: GamificationSummary;
+  continueLesson: { slug: string; title: string } | null;
+  lessonsCompleted: number;
+  lessonsTotal: number;
 }
 
 export async function assembleDashboard(userId: string): Promise<Dashboard> {
@@ -48,9 +52,10 @@ export async function assembleDashboard(userId: string): Promise<Dashboard> {
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
 
-  const [mistakesRaw, game] = await Promise.all([
+  const [mistakesRaw, game, path] = await Promise.all([
     topMistakes(userId, 4),
     getGamificationSummary(userId),
+    getLearningPath(userId),
   ]);
   const mistakes = mistakesRaw.map((m) => ({
     type: m.type,
@@ -70,5 +75,8 @@ export async function assembleDashboard(userId: string): Promise<Dashboard> {
     weakest,
     mistakes,
     game,
+    continueLesson: path?.next ?? null,
+    lessonsCompleted: path?.completed ?? 0,
+    lessonsTotal: path?.total ?? 0,
   };
 }

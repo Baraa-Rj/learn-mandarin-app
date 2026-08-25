@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { buildLessonPractice, toClientExercise } from "@/services/practice";
+import { getLearningPath } from "@/services/path";
 
 export default async function PracticePage({
   params,
@@ -12,10 +13,18 @@ export default async function PracticePage({
   const { slug } = await params;
   if (!session?.user?.id) redirect(`/login?callbackUrl=/learn/${slug}/practice`);
 
-  const set = await buildLessonPractice(slug);
+  const [set, path] = await Promise.all([
+    buildLessonPractice(slug),
+    getLearningPath(session.user.id),
+  ]);
   if (!set) notFound();
 
   const clientExercises = set.exercises.map(toClientExercise);
+
+  // The lesson that follows this one in curriculum order (for the completion CTA).
+  const flat = path?.levels.flatMap((l) => l.lessons) ?? [];
+  const here = flat.findIndex((l) => l.slug === slug);
+  const nextLesson = here >= 0 ? flat[here + 1] : undefined;
 
   // Lazy import of the client runner to keep the page a server component.
   const { PracticeRunner } = await import(
@@ -31,8 +40,13 @@ export default async function PracticePage({
       <p className="text-sm text-[var(--muted)] mb-6">
         Active recall — get it wrong and it goes straight into your review deck.
       </p>
-      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-      <PracticeRunner slug={slug} exercises={clientExercises as any} />
+      <PracticeRunner
+        slug={slug}
+        /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+        exercises={clientExercises as any}
+        nextHref={nextLesson ? `/learn/${nextLesson.slug}` : undefined}
+        nextTitle={nextLesson?.title}
+      />
     </div>
   );
 }

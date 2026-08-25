@@ -1,5 +1,6 @@
 import type { GamificationSummary } from "@/services/gamification";
 import type { GoalProgress } from "@/domain/gamification/goals";
+import { CountUp } from "./CountUp";
 
 /** Level ring + XP-to-next bar + streak record. Motivating but compact. */
 export function LevelCard({ s }: { s: GamificationSummary }) {
@@ -27,7 +28,9 @@ export function LevelCard({ s }: { s: GamificationSummary }) {
           <p className="text-xl font-bold leading-tight">{s.levelTitle}</p>
         </div>
         <div className="text-right">
-          <p className="text-2xl font-bold">{s.xp}</p>
+          <p className="text-2xl font-bold">
+            <CountUp value={s.xp} />
+          </p>
           <p className="text-xs text-[var(--muted)]">total XP</p>
         </div>
       </div>
@@ -39,14 +42,8 @@ export function LevelCard({ s }: { s: GamificationSummary }) {
           </span>
           <span>{s.xpToNext} XP to level {s.level + 1}</span>
         </div>
-        <div className="h-2.5 rounded-full bg-[var(--surface-2)] overflow-hidden">
-          <div
-            className="h-full rounded-full"
-            style={{
-              width: `${Math.max(2, pct)}%`,
-              background: "linear-gradient(90deg, var(--primary), var(--accent))",
-            }}
-          />
+        <div className="bar-track" style={{ height: "0.65rem" }}>
+          <div className="bar-fill" style={{ width: `${Math.max(2, pct)}%` }} />
         </div>
       </div>
 
@@ -84,12 +81,12 @@ export function DailyGoals({ goals }: { goals: GoalProgress[] }) {
                 {g.done ? " ✓" : ""}
               </span>
             </div>
-            <div className="h-2 rounded-full bg-[var(--surface-2)] overflow-hidden">
+            <div className="bar-track" style={{ height: "0.5rem" }}>
               <div
-                className="h-full rounded-full"
+                className="bar-fill"
                 style={{
                   width: `${Math.max(2, Math.round(g.pct * 100))}%`,
-                  background: g.done ? "var(--success)" : "var(--accent)",
+                  background: g.done ? "var(--success)" : undefined,
                 }}
               />
             </div>

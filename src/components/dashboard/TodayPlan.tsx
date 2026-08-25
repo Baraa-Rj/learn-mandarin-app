@@ -22,6 +22,45 @@ export function TodayPlan({ data }: { data: Dashboard }) {
         </div>
       </div>
 
+      {/* Continue learning — the single most important next action (§9). */}
+      {data.continueLesson && (
+        <Link
+          href={`/learn/${data.continueLesson.slug}`}
+          className="card card-interactive mt-6 flex items-center justify-between enter-up"
+        >
+          <div>
+            <p className="text-xs text-[var(--accent)] font-semibold">
+              ▶ Continue learning
+            </p>
+            <p className="text-lg font-bold">{data.continueLesson.title}</p>
+            <p className="text-sm text-[var(--muted)]">
+              Lesson {data.lessonsCompleted + 1} of {data.lessonsTotal}
+            </p>
+          </div>
+          <span className="btn btn-primary shrink-0">Go →</span>
+        </Link>
+      )}
+
+      {data.reviewsDue > 0 && (
+        <Link
+          href="/review"
+          className="card card-interactive mt-4 flex items-center justify-between enter-up"
+        >
+          <div>
+            <p className="text-xs text-[var(--warning)] font-semibold">
+              🔄 Ready for review
+            </p>
+            <p className="text-lg font-bold">
+              {data.reviewsDue} item{data.reviewsDue === 1 ? "" : "s"} due
+            </p>
+            <p className="text-sm text-[var(--muted)]">
+              Spaced repetition keeps what you learned from fading.
+            </p>
+          </div>
+          <span className="btn shrink-0">Review →</span>
+        </Link>
+      )}
+
       {/* Level + daily goals: motivation up top, learning right below (§ hierarchy) */}
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <LevelCard s={data.game} />

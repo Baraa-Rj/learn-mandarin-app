@@ -62,7 +62,10 @@ export default async function LessonStudyPage({
                 <span className="pill ml-auto">{item.itemType}</span>
               </div>
 
-              {(item.itemType === "vocabulary" || item.itemType === "character") && (
+              {(item.itemType === "vocabulary" ||
+                item.itemType === "character" ||
+                item.itemType === "listening" ||
+                item.itemType === "sentence") && (
                 <div className="mt-2">
                   <SpeakButton text={item.primary} />
                 </div>

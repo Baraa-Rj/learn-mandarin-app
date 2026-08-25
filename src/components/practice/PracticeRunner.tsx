@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSfx } from "@/lib/audio/useSfx";
+import { useHaptics } from "@/lib/audio/useHaptics";
 import { useGameFeedback } from "@/components/gamification/GamificationProvider";
+import { CountUp } from "@/components/gamification/CountUp";
+import { normalize } from "@/domain/exercises/grade";
 import type { GameFeedback } from "@/domain/gamification/events";
 
 // Client-side exercise shape (answers stripped server-side).
@@ -24,33 +27,55 @@ interface ClientExercise {
 
 type Feedback = { correct: boolean; expected: string } | null;
 
+const KIND_LABEL: Record<ClientExercise["kind"], string> = {
+  mcq: "Choose",
+  fill_blank: "Fill the blank",
+  word_order: "Build the sentence",
+  translate: "Translate",
+};
+
 export function PracticeRunner({
   slug,
   exercises,
+  nextHref,
+  nextTitle,
 }: {
   slug: string;
   exercises: ClientExercise[];
+  nextHref?: string;
+  nextTitle?: string;
 }) {
   const [index, setIndex] = useState(0);
   const [response, setResponse] = useState("");
   const [order, setOrder] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [score, setScore] = useState({ correct: 0, total: 0 });
+  const [attemptsThisQ, setAttemptsThisQ] = useState(0);
+  const [totals, setTotals] = useState({ firstTryCorrect: 0, answered: 0 });
+  const [streak, setStreak] = useState(0);
+  const [sessionXp, setSessionXp] = useState(0);
+  const [flash, setFlash] = useState<string | null>(null);
+
   const sfx = useSfx();
+  const haptics = useHaptics();
   const { report } = useGameFeedback();
 
   const ex = exercises[index];
   const finished = !ex;
+
   useEffect(() => {
-    if (finished) sfx.complete();
-  }, [finished, sfx]);
+    if (finished) {
+      sfx.complete();
+      haptics.success();
+    }
+  }, [finished, sfx, haptics]);
 
   const remainingTokens = useMemo(() => {
     if (!ex?.tokens) return [];
     const used = [...order];
-    return ex.tokens.filter((t) => {
-      const i = used.indexOf(t);
+    return ex.tokens.filter((tk) => {
+      const i = used.indexOf(tk);
       if (i >= 0) {
         used.splice(i, 1);
         return false;
@@ -59,29 +84,66 @@ export function PracticeRunner({
     });
   }, [ex, order]);
 
-  if (!ex) {
+  if (finished) {
+    const accuracy =
+      totals.answered > 0
+        ? Math.round((totals.firstTryCorrect / totals.answered) * 100)
+        : 0;
     return (
-      <div className="card text-center py-10">
-        <p className="text-lg font-semibold">Practice complete 🎉</p>
-        <p className="text-[var(--muted)] mt-1">
-          {score.correct}/{score.total} correct. Mistakes were saved to your
-          review deck.
+      <div className="card text-center py-8 enter-up">
+        <div className="completion-emoji">🎉</div>
+        <p className="text-xl font-bold mt-2">Practice complete!</p>
+        <p className="text-[var(--muted)]">{slug.replace(/-/g, " ")}</p>
+
+        <div className="grid grid-cols-3 gap-2 mt-5">
+          <div className="stat-tile">
+            <p className="text-2xl font-bold text-[var(--success)]">
+              +<CountUp value={sessionXp} />
+            </p>
+            <p className="text-xs text-[var(--muted)]">XP earned</p>
+          </div>
+          <div className="stat-tile">
+            <p className="text-2xl font-bold">
+              <CountUp value={accuracy} />%
+            </p>
+            <p className="text-xs text-[var(--muted)]">first-try accuracy</p>
+          </div>
+          <div className="stat-tile">
+            <p className="text-2xl font-bold">{totals.answered}</p>
+            <p className="text-xs text-[var(--muted)]">questions</p>
+          </div>
+        </div>
+
+        <p className="text-sm text-[var(--muted)] mt-4">
+          Anything you missed is in your review deck — spaced repetition will bring
+          it back.
         </p>
-        <div className="mt-4 flex justify-center gap-3">
-          <Link href="/review" className="btn btn-primary">
-            Go to Review
-          </Link>
+
+        <div className="mt-5 flex flex-col sm:flex-row justify-center gap-3">
+          {nextHref ? (
+            <Link href={nextHref} className="btn btn-primary">
+              Next: {nextTitle} →
+            </Link>
+          ) : (
+            <Link href="/review" className="btn btn-primary">
+              Go to Review →
+            </Link>
+          )}
           <Link href="/learn" className="btn">
-            More lessons
+            Back to lessons
           </Link>
         </div>
       </div>
     );
   }
 
-  async function submit(value: string) {
+  async function submit(value: string, choiceIdx?: number) {
     if (submitting || feedback) return;
     setSubmitting(true);
+    if (choiceIdx !== undefined) {
+      setSelected(choiceIdx);
+      haptics.select();
+    }
     const res = await fetch("/api/practice/grade", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -91,13 +153,32 @@ export function PracticeRunner({
       await res.json();
     setSubmitting(false);
     setFeedback({ correct: data.correct, expected: data.expected });
-    setScore((s) => ({
-      correct: s.correct + (data.correct ? 1 : 0),
-      total: s.total + 1,
-    }));
-    // Immediate answer sound, then the gamification layer celebrates any XP.
-    if (data.correct) sfx.correct();
-    else sfx.wrong();
+
+    const firstTry = attemptsThisQ === 0;
+    setAttemptsThisQ((a) => a + 1);
+    if (firstTry) {
+      setTotals((t) => ({
+        firstTryCorrect: t.firstTryCorrect + (data.correct ? 1 : 0),
+        answered: t.answered + 1,
+      }));
+    }
+
+    if (data.correct) {
+      sfx.correct();
+      haptics.correct();
+      const newStreak = streak + 1;
+      setStreak(newStreak);
+      // Escalating feedback: gentle by default, a flourish on a hot streak (§6).
+      if (newStreak === 3) setFlash("🔥 3 in a row!");
+      else if (newStreak >= 5 && newStreak % 5 === 0) setFlash(`⚡ ${newStreak} streak!`);
+      const gained = data.feedback?.xpAwarded ?? 0;
+      if (gained > 0) setSessionXp((x) => x + gained);
+    } else {
+      sfx.wrong();
+      haptics.wrong();
+      setStreak(0);
+      setFlash(null);
+    }
     report(data.feedback);
   }
 
@@ -106,18 +187,40 @@ export function PracticeRunner({
     setResponse("");
     setOrder([]);
     setFeedback(null);
+    setSelected(null);
+    setAttemptsThisQ(0);
+    setFlash(null);
   }
+
+  function retry() {
+    setFeedback(null);
+    setSelected(null);
+    setResponse("");
+    setOrder([]);
+    setFlash(null);
+  }
+
+  const progressPct = Math.round((index / exercises.length) * 100);
 
   return (
     <div>
-      <div className="flex justify-between text-sm text-[var(--muted)] mb-3">
-        <span>
-          Exercise {index + 1} / {exercises.length}
-        </span>
-        <span className="pill">{ex.kind.replace("_", " ")}</span>
+      {/* In-session progress + streak */}
+      <div className="mb-3">
+        <div className="flex justify-between text-sm text-[var(--muted)] mb-1">
+          <span>
+            Question {index + 1} / {exercises.length}
+          </span>
+          <span className="flex items-center gap-2">
+            {streak >= 2 && <span className="text-[var(--warning)]">🔥 {streak}</span>}
+            <span className="pill">{KIND_LABEL[ex.kind]}</span>
+          </span>
+        </div>
+        <div className="bar-track">
+          <div className="bar-fill" style={{ width: `${Math.max(2, progressPct)}%` }} />
+        </div>
       </div>
 
-      <div className="card space-y-4">
+      <div className="card space-y-4 enter-up" key={ex.id}>
         <p className="text-sm text-[var(--muted)]">{ex.instruction}</p>
 
         {/* Prompt */}
@@ -135,26 +238,42 @@ export function PracticeRunner({
             <p className="text-sm text-[var(--muted)] mt-1">{ex.english}</p>
           </div>
         )}
-        {ex.kind === "translate" && (
-          <p className="text-lg">{ex.source}</p>
-        )}
+        {ex.kind === "translate" && <p className="text-lg">{ex.source}</p>}
         {ex.kind === "word_order" && (
           <p className="text-sm text-[var(--muted)]">{ex.english}</p>
         )}
 
-        {/* Inputs */}
+        {/* MCQ — mini-game choices with correct/wrong reveal */}
         {ex.kind === "mcq" && ex.choices && (
           <div className="grid gap-2">
-            {ex.choices.map((c, i) => (
-              <button
-                key={i}
-                disabled={!!feedback}
-                className="btn justify-start"
-                onClick={() => submit(String(i))}
-              >
-                {c}
-              </button>
-            ))}
+            {ex.choices.map((c, i) => {
+              let cls = "choice";
+              let mark = "";
+              if (feedback) {
+                const isCorrect = normalize(c) === normalize(feedback.expected);
+                const isSelected = i === selected;
+                if (isCorrect) {
+                  cls = "choice choice-correct";
+                  mark = "✓";
+                } else if (isSelected) {
+                  cls = "choice choice-wrong";
+                  mark = "✗";
+                } else {
+                  cls = "choice choice-muted";
+                }
+              }
+              return (
+                <button
+                  key={i}
+                  disabled={!!feedback || submitting}
+                  className={cls}
+                  onClick={() => submit(String(i), i)}
+                >
+                  <span>{c}</span>
+                  {mark && <span className="choice-mark">{mark}</span>}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -174,7 +293,10 @@ export function PracticeRunner({
               disabled={!!feedback}
               autoFocus
             />
-            <button className="btn btn-primary" disabled={!!feedback || !response}>
+            <button
+              className="btn btn-primary"
+              disabled={!!feedback || !response || submitting}
+            >
               Check
             </button>
           </form>
@@ -183,37 +305,47 @@ export function PracticeRunner({
         {ex.kind === "word_order" && (
           <div className="space-y-3">
             <div className="min-h-[3rem] rounded-lg border border-[var(--border)] p-2 flex flex-wrap gap-2">
-              {order.map((t, i) => (
+              {order.map((tk, i) => (
                 <button
                   key={i}
                   disabled={!!feedback}
-                  className="btn"
+                  className="btn token"
                   onClick={() => setOrder((o) => o.filter((_, idx) => idx !== i))}
                 >
-                  {t}
+                  {tk}
                 </button>
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              {remainingTokens.map((t, i) => (
+              {remainingTokens.map((tk, i) => (
                 <button
                   key={i}
                   disabled={!!feedback}
                   className="btn btn-accent"
-                  onClick={() => setOrder((o) => [...o, t])}
+                  onClick={() => {
+                    haptics.select();
+                    setOrder((o) => [...o, tk]);
+                  }}
                 >
-                  {t}
+                  {tk}
                 </button>
               ))}
             </div>
             <button
               className="btn btn-primary w-full"
-              disabled={!!feedback || order.length === 0}
+              disabled={!!feedback || order.length === 0 || submitting}
               onClick={() => submit(order.join(""))}
             >
               Check
             </button>
           </div>
+        )}
+
+        {/* Streak flourish */}
+        {flash && feedback?.correct && (
+          <p className="text-center font-bold text-[var(--warning)] enter-up">
+            {flash}
+          </p>
         )}
 
         {/* Feedback */}
@@ -226,20 +358,33 @@ export function PracticeRunner({
             }`}
           >
             {feedback.correct ? (
-              <p>✓ Correct!</p>
+              <p className="font-semibold">✓ Correct!</p>
             ) : (
-              <p>
-                ✗ Not quite. Answer:{" "}
-                <span className="hanzi font-semibold">{feedback.expected}</span>
-                <br />
-                <span className="text-[var(--muted)]">
-                  Saved to your review deck so you&apos;ll see it again.
-                </span>
-              </p>
+              <>
+                <p className="font-semibold">Not quite.</p>
+                <p className="mt-1">
+                  Correct answer:{" "}
+                  <span className="hanzi font-semibold">{feedback.expected}</span>
+                </p>
+                <p className="text-[var(--muted)] mt-1">
+                  Saved to your review deck — you&apos;ll see it again. Give it
+                  another try now to lock it in.
+                </p>
+              </>
             )}
-            <button className="btn mt-3" onClick={next}>
-              Continue →
-            </button>
+            <div className="mt-3 flex gap-2">
+              {!feedback.correct && (
+                <button className="btn" onClick={retry}>
+                  ↻ Try again
+                </button>
+              )}
+              <button
+                className={`btn ${feedback.correct ? "btn-primary" : ""}`}
+                onClick={next}
+              >
+                {index + 1 >= exercises.length ? "Finish" : "Continue"} →
+              </button>
+            </div>
           </div>
         )}
       </div>

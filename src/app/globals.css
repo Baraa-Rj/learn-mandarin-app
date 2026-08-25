@@ -332,13 +332,211 @@ body {
   justify-content: center;
 }
 
+/* ---- Micro-interactions (§3 polish, not distraction) --------------------- */
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+/* Cards that are clickable get a subtle lift + press. */
+.card-interactive {
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+}
+.card-interactive:active {
+  transform: translateY(0) scale(0.995);
+}
+
+/* Any progress bar fill animates width changes smoothly. */
+.bar-track {
+  height: 0.6rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Content entering the screen. */
+.enter-up {
+  animation: enter-up 0.32s ease-out both;
+}
+@keyframes enter-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Learning path (§4) --------------------------------------------------- */
+
+.path-list {
+  position: relative;
+  margin-left: 0.9rem;
+}
+.path-item {
+  position: relative;
+  padding-left: 2.4rem;
+  padding-bottom: 0.85rem;
+}
+/* Vertical connector between nodes. */
+.path-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 0.68rem;
+  top: 1.5rem;
+  bottom: -0.1rem;
+  width: 2px;
+  background: var(--border);
+}
+.path-item.done:not(:last-child)::before {
+  background: var(--success);
+}
+.path-node {
+  position: absolute;
+  left: 0;
+  top: 0.15rem;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  z-index: 1;
+}
+.path-node.done {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+.path-node.current {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 25%, transparent);
+  animation: node-pulse 2s ease-in-out infinite;
+}
+@keyframes node-pulse {
+  0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 22%, transparent); }
+  50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--primary) 8%, transparent); }
+}
+.path-card {
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.path-card.current {
+  border-color: var(--primary);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+.path-card.locked {
+  opacity: 0.62;
+}
+.path-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+/* ---- Mini-game exercise choices (§2) ------------------------------------- */
+
+.choice {
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid var(--border);
+  border-radius: 0.7rem;
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.choice:hover:not(:disabled) {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.choice:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.choice:disabled {
+  cursor: default;
+}
+.choice-correct {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 15%, var(--surface));
+  color: var(--success);
+  animation: pulse-correct 0.4s ease-out;
+}
+.choice-wrong {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+  animation: shake-wrong 0.4s ease-out;
+}
+.choice-muted {
+  opacity: 0.5;
+}
+.choice-mark {
+  font-weight: 800;
+}
+
+/* Word-order tokens pop in when placed. */
+.token {
+  animation: token-pop 0.18s ease-out both;
+}
+@keyframes token-pop {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---- Lesson completion (§5) ---------------------------------------------- */
+
+.completion-emoji {
+  font-size: 3rem;
+  animation: pop-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+.stat-tile {
+  background: var(--surface-2);
+  border-radius: 0.7rem;
+  padding: 0.7rem;
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .game-toast,
   .xp-float,
   .answer-correct,
   .answer-wrong,
   .game-modal,
-  .game-modal-backdrop {
+  .game-modal-backdrop,
+  .enter-up,
+  .completion-emoji,
+  .token,
+  .choice-correct,
+  .choice-wrong,
+  .path-node.current {
     animation: none !important;
+  }
+  .btn:active:not(:disabled),
+  .card-interactive:hover,
+  .choice:hover:not(:disabled) {
+    transform: none !important;
   }
 }
