@@ -5,6 +5,11 @@ import { GRAMMAR } from "./grammar";
 import { LISTENING } from "./listening";
 import { SCENARIOS } from "./scenarios";
 import { LEVELS } from "./curriculum";
+import {
+  checkVocabulary,
+  checkCharacters,
+  checkCharacterCoverage,
+} from "../validate";
 
 describe("vocabulary seed integrity", () => {
   it("every word has pinyin, definition and at least one example (§10)", () => {
@@ -24,12 +29,23 @@ describe("vocabulary seed integrity", () => {
     expect(set.size).toBe(VOCABULARY.length);
   });
 
-  it("tone pattern token count matches syllable count heuristically", () => {
-    for (const v of VOCABULARY) {
-      const tones = v.tonePattern.split(",").filter(Boolean);
-      // One tone token per character in the word.
-      expect(tones.length, v.simplified).toBe([...v.simplified].length);
-    }
+});
+
+// Connective-tissue validators (Phase 3 readiness). These share their logic with
+// the standalone `pnpm content:check` script via src/content/validate.ts, so the
+// same rules gate both the test suite and fast author-time feedback.
+describe("content connective tissue (§ Phase 3 readiness)", () => {
+  it("every word: tonePattern matches char count, pinyin marks agree, has a self-example", () => {
+    // A rich message per failure (word + reason) instead of a bare boolean.
+    expect(checkVocabulary()).toEqual([]);
+  });
+
+  it("every character row is well-formed", () => {
+    expect(checkCharacters()).toEqual([]);
+  });
+
+  it("no word references an undefined, non-allowlisted component character", () => {
+    expect(checkCharacterCoverage().errors).toEqual([]);
   });
 });
 
