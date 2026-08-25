@@ -75,6 +75,15 @@ export const LEVELS: LevelSpec[] = [
         grammar: ["shi-noun", "de-possession"],
       },
       {
+        slug: "family-and-people",
+        title: "Family & people",
+        summary: "Introduce your family, ages, jobs, and getting to know people.",
+        kind: "vocab",
+        vocab: ["爸爸", "妈妈", "哥哥", "姐姐", "弟弟", "妹妹", "儿子", "女儿", "家人", "大家", "医生", "大学", "岁", "叫", "认识", "高兴"],
+        characters: ["爸", "妈", "哥", "姐", "弟", "妹", "儿", "女", "子", "岁", "叫", "医", "认", "识", "高", "兴"],
+        grammar: ["de-possession"],
+      },
+      {
         slug: "describing",
         title: "Describing things",
         summary: "Adjectives with 很, plus 也 and 都; negation with 不.",
