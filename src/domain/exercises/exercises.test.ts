@@ -7,6 +7,7 @@ import {
   genMcqCharToPinyin,
   genMcqSoundToChar,
   genRecognitionMcq,
+  genFillBlank,
   genToneId,
   genToneSequence,
   genWordOrder,
@@ -114,6 +115,20 @@ describe("fill blank + translate via buildExerciseSet", () => {
       expect(gradeExercise(fill, "苹果").correct).toBe(true);
       expect(gradeExercise(fill, "水").correct).toBe(false);
     }
+  });
+
+  it("attributes a fill-blank to the blanked word when its id is known (Phase 2)", () => {
+    const sentence: SentenceForExercise = {
+      id: "s1",
+      simplified: "我喜欢吃苹果。",
+      pinyin: "Wǒ xǐhuan chī píngguǒ.",
+      english: "I like eating apples.",
+    };
+    const withId = genFillBlank(sentence, "苹果", "s1", "vocab_苹果");
+    expect(withId.itemRef).toEqual({ itemType: "vocabulary", itemId: "vocab_苹果" });
+    // Falls back to the sentence when the word's id isn't available.
+    const noId = genFillBlank(sentence, "苹果", "s1");
+    expect(noId.itemRef).toEqual({ itemType: "sentence", itemId: "s1" });
   });
 });
 

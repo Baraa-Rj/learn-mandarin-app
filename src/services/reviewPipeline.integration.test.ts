@@ -10,14 +10,11 @@ import {
 import { gradeListening } from "@/services/listening";
 import { recordSpeakingAttempt } from "@/services/speaking";
 import { conversationFeedback } from "@/services/conversation";
-import {
-  recordMistake,
-  recordMistakeWithReview,
-  weakItems,
-  weakTones,
-} from "@/services/mistakes";
+import { recordMistake, recordMistakeWithReview } from "@/services/mistakes";
+import { weakItems, weakTones } from "@/services/weakness";
 import { buildLessonPractice, gradeLessonExercise } from "@/services/practice";
-import { ensureReviewCard, gradeCard } from "@/services/review";
+import { ensureReviewCard, gradeCard, getReviewQueue } from "@/services/review";
+import { buildTonePractice, gradeToneExercise } from "@/services/tonePractice";
 
 // End-to-end (real SQLite) tests that the mistake→review pipeline is closed on
 // every surface (§57) and that mistakes identify the specific learning item
@@ -26,7 +23,7 @@ import { ensureReviewCard, gradeCard } from "@/services/review";
 describe("review pipeline — every surface reaches the FSRS deck (§57)", () => {
   it("a wrong lesson/practice answer records the item and enters review", async () => {
     const user = await createUser();
-    const { lesson } = await createLessonWithVocab({
+    const { lesson, vocab } = await createLessonWithVocab({
       simplified: "苹果",
       pinyin: "píngguǒ",
       definition: "apple",
@@ -44,10 +41,13 @@ describe("review pipeline — every surface reaches the FSRS deck (§57)", () =>
     const res = await gradeLessonExercise(user.id, lesson.slug, fill!.id, "错", "core");
     expect(res.correct).toBe(false);
 
+    // Phase 2: fill-blank attributes to the blanked *word*, not the sentence.
     const cards = await prisma.reviewCard.findMany({ where: { userId: user.id } });
-    expect(cards.some((c) => c.itemType === "sentence")).toBe(true);
+    expect(cards.some((c) => c.itemType === "vocabulary")).toBe(true);
     const ms = await prisma.mistake.findMany({ where: { userId: user.id } });
-    expect(ms.some((m) => m.itemType === "sentence")).toBe(true);
+    const fillMistake = ms.find((m) => m.type === "vocabulary");
+    expect(fillMistake?.itemType).toBe("vocabulary");
+    expect(fillMistake?.itemId).toBe(vocab.id);
   });
 
   it("a listening mistake enters review (the completion screen's promise)", async () => {
@@ -205,6 +205,94 @@ describe("mistakes identify the specific learning item (§34)", () => {
     const weak = await weakItems(user.id, "vocabulary");
     expect(weak.some((m) => m.type === "tone")).toBe(true);
     expect(weak.some((m) => m.type === "vocabulary")).toBe(true);
+  });
+});
+
+describe("weakness-biased review selection (Phase 2)", () => {
+  it("surfaces a repeatedly-missed word ahead of an equally-due strong one", async () => {
+    const user = await createUser();
+    const strong = await createVocab({ definition: "strong word" });
+    const weak = await createVocab({ definition: "weak word" });
+    await ensureReviewCard(user.id, "vocabulary", strong.id, "recognition");
+    await ensureReviewCard(user.id, "vocabulary", weak.id, "recognition");
+    // Miss the weak word several times so it carries real weakness weight.
+    for (let i = 0; i < 3; i++) {
+      await recordMistake(user.id, {
+        type: "vocabulary",
+        itemType: "vocabulary",
+        itemId: weak.id,
+      });
+    }
+
+    const queue = await getReviewQueue(user.id);
+    // Both are due; the weak one should be first (FSRS urgency is equal here).
+    expect(queue.items[0].prompt).toBe(weak.simplified);
+  });
+});
+
+describe("dedicated tone practice (Phase 2)", () => {
+  async function upsertVocab(
+    simplified: string,
+    pinyin: string,
+    tonePattern: string,
+    frequencyRank: number,
+  ) {
+    return prisma.vocabulary.upsert({
+      where: { simplified },
+      create: { simplified, pinyin, tonePattern, definition: "x", frequencyRank },
+      update: { pinyin, tonePattern, frequencyRank },
+    });
+  }
+
+  it("weights the set toward the learner's weak tone", async () => {
+    const user = await createUser();
+    const cha = await upsertVocab("茶", "chá", "2", 1); // tone 2
+    await upsertVocab("菜", "cài", "4", 2); // tone 4
+    await upsertVocab("他", "tā", "1", 3); // tone 1
+    // Make tone 2 the weakness.
+    for (let i = 0; i < 3; i++) {
+      await recordMistake(user.id, {
+        type: "tone",
+        itemType: "vocabulary",
+        itemId: cha.id,
+        targetTone: 2,
+      });
+    }
+
+    const set = await buildTonePractice(user.id, 12);
+    expect(set.weakTones).toContain(2);
+    const first = set.exercises[0];
+    // The lead exercise should target the weak tone (2).
+    const targetsTone2 =
+      (first.kind === "tone_id" && first.answer === "2") ||
+      (first.kind === "tone_sequence" && first.tones.includes(2));
+    expect(targetsTone2).toBe(true);
+  });
+
+  it("grades a tone drill and routes a miss into review (listening dim)", async () => {
+    const user = await createUser();
+    const cha = await upsertVocab("茶", "chá", "2", 1);
+    const id = `tone-${cha.id}`;
+
+    const wrong = await gradeToneExercise(user.id, id, "4");
+    expect(wrong.correct).toBe(false);
+    const cards = await prisma.reviewCard.findMany({
+      where: { userId: user.id, itemType: "vocabulary", itemId: cha.id },
+    });
+    expect(cards).toHaveLength(1);
+    expect(cards[0].dimension).toBe("listening");
+    const ms = await prisma.mistake.findMany({
+      where: { userId: user.id, type: "tone", itemId: cha.id },
+    });
+    expect(ms[0]?.targetTone).toBe(2);
+
+    // Getting it right resolves the tone mistake for that word.
+    const right = await gradeToneExercise(user.id, id, "2");
+    expect(right.correct).toBe(true);
+    const after = await prisma.mistake.findFirst({
+      where: { userId: user.id, type: "tone", itemId: cha.id },
+    });
+    expect(after?.resolved).toBe(true);
   });
 });
 

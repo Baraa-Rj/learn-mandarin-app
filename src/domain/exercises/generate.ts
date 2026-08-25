@@ -204,13 +204,20 @@ export function genFillBlank(
   sentence: SentenceForExercise,
   word: string,
   itemId: string,
+  blankVocabId?: string,
 ): FillBlankExercise {
   const blanked = sentence.simplified.replace(word, "___");
   return {
     id: `fill-${itemId}`,
     kind: "fill_blank",
     skill: "vocabulary",
-    itemRef: { itemType: "sentence", itemId },
+    // Attribute the mistake to the *blanked word* when we know it (§34, Phase 2):
+    // fill-blank tests recall of that word in context, so weakness should read
+    // "you struggle with 喜欢", not merely "this sentence". Falls back to the
+    // sentence when the word's id isn't available.
+    itemRef: blankVocabId
+      ? { itemType: "vocabulary", itemId: blankVocabId }
+      : { itemType: "sentence", itemId },
     instruction: "Fill in the missing word.",
     sentence: blanked,
     pinyin: sentence.pinyin,
@@ -330,7 +337,13 @@ export function genToneSequence(
 
 export interface LessonExerciseInput {
   vocab: VocabForExercise[];
-  sentences: { itemId: string; sentence: SentenceForExercise; blankWord: string }[];
+  sentences: {
+    itemId: string;
+    sentence: SentenceForExercise;
+    blankWord: string;
+    /** Id of the vocabulary row the blanked word is (for word-level attribution). */
+    blankVocabId?: string;
+  }[];
 }
 
 /**
@@ -442,7 +455,7 @@ export function buildExerciseSet(
       );
     });
     input.sentences.forEach((s, i) => {
-      exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId));
+      exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId, s.blankVocabId));
       exercises.push(genWordOrder(s.sentence, s.itemId, seed + 100 + i));
     });
     return interleave(exercises, seed);
@@ -457,7 +470,7 @@ export function buildExerciseSet(
         exercises.push(genRecognitionMcq(v, input.vocab, seed + i, i + 2));
     });
     input.sentences.forEach((s, i) => {
-      exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId));
+      exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId, s.blankVocabId));
       exercises.push(genWordOrder(s.sentence, s.itemId, seed + 100 + i));
       exercises.push(genTranslateEn2Zh(s.sentence, s.itemId));
     });
@@ -469,7 +482,7 @@ export function buildExerciseSet(
     exercises.push(genRecognitionMcq(v, input.vocab, seed + i, i));
   });
   input.sentences.forEach((s, i) => {
-    exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId));
+    exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId, s.blankVocabId));
     if (i % 2 === 0) {
       exercises.push(genWordOrder(s.sentence, s.itemId, seed + 100 + i));
     } else {

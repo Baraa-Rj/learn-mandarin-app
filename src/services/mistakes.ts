@@ -165,45 +165,6 @@ export async function topMistakes(userId: string, limit = 5) {
   });
 }
 
-// ---- Weakness detection (§8,§34) -------------------------------------------
-// Item-specific mistakes make it possible to answer "what exactly is weak?"
-// rather than "which exercise kind failed?". These feed future adaptivity.
-
-/** Weak learning items of a given type, most-frequent first. */
-export async function weakItems(
-  userId: string,
-  itemType: string,
-  limit = 10,
-) {
-  return prisma.mistake.findMany({
-    where: { userId, resolved: false, itemType },
-    orderBy: [{ severity: "desc" }, { frequency: "desc" }],
-    take: limit,
-  });
-}
-
-export interface ToneWeakness {
-  tone: number;
-  count: number;
-}
-
-/** Aggregate unresolved tone mistakes by target tone (which tones are weak?). */
-export async function weakTones(userId: string): Promise<ToneWeakness[]> {
-  const rows = await prisma.mistake.findMany({
-    where: {
-      userId,
-      resolved: false,
-      type: "tone",
-      targetTone: { not: null },
-    },
-    select: { targetTone: true, frequency: true },
-  });
-  const byTone = new Map<number, number>();
-  for (const r of rows) {
-    const t = r.targetTone as number;
-    byTone.set(t, (byTone.get(t) ?? 0) + r.frequency);
-  }
-  return [...byTone.entries()]
-    .map(([tone, count]) => ({ tone, count }))
-    .sort((a, b) => b.count - a.count);
-}
+// Weakness *detection* queries (which item/tone is weak?) live in
+// services/weakness.ts — kept out of this module so the review queue can consume
+// them without a mistakes↔review import cycle.
