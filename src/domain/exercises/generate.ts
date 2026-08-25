@@ -1,9 +1,11 @@
 import type {
   Exercise,
+  ExerciseKind,
   FillBlankExercise,
   McqExercise,
   McqVariant,
   ToneIdExercise,
+  ToneSequenceExercise,
   TranslateExercise,
   WordOrderExercise,
 } from "./types";
@@ -37,6 +39,8 @@ export interface VocabForExercise {
   simplified: string;
   pinyin: string;
   definition: string;
+  /** Numeric tone-per-character pattern, e.g. "2,2" or "4,0". Authoritative. */
+  tonePattern?: string;
 }
 
 export interface SentenceForExercise {
@@ -290,6 +294,40 @@ export function genToneId(
   };
 }
 
+/**
+ * Word-level tone sequence (§6,§12): hear a multi-syllable word and pick the tone
+ * of each syllable. Uses the authoritative `tonePattern` ("2,2", "4,0", …) so
+ * neutral tones are handled correctly — parsing run-together pinyin can't detect
+ * an unmarked neutral syllable. Only emitted when the pattern's token count
+ * matches the character count (a clean per-syllable mapping).
+ */
+export function genToneSequence(
+  target: VocabForExercise,
+): ToneSequenceExercise | null {
+  const chars = [...target.simplified];
+  if (chars.length < 2) return null;
+  const tones = (target.tonePattern ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0)
+    .map((t) => Number(t));
+  if (tones.length !== chars.length) return null;
+  if (tones.some((t) => Number.isNaN(t))) return null;
+  return {
+    id: `toneseq-${target.id}`,
+    kind: "tone_sequence",
+    skill: "tones",
+    itemRef: { itemType: "vocabulary", itemId: target.id },
+    instruction: "Listen and choose the tone of each syllable.",
+    hanzi: target.simplified,
+    chars,
+    pinyinPlain: stripToneMarks(target.pinyin),
+    audioText: target.simplified,
+    tones,
+    answer: tones.join(","),
+  };
+}
+
 export interface LessonExerciseInput {
   vocab: VocabForExercise[];
   sentences: { itemId: string; sentence: SentenceForExercise; blankWord: string }[];
@@ -321,6 +359,64 @@ function toneWarmup(vocab: VocabForExercise[], cap: number): Exercise[] {
   return out;
 }
 
+/** Word-level tone-sequence drills for multi-syllable vocab (§6,§12), capped. */
+function toneSequenceWarmup(vocab: VocabForExercise[], cap: number): Exercise[] {
+  const out: Exercise[] = [];
+  for (const v of vocab) {
+    if (out.length >= cap) break;
+    const ex = genToneSequence(v);
+    if (ex) out.push(ex);
+  }
+  return out;
+}
+
+/**
+ * Reorder a set so no more than `maxRun` consecutive exercises share a kind
+ * (§8,§17): prevents the pathological "11 MCQs then 11 fill-blanks" block the
+ * audit found. Deterministic (seeded) greedy round-robin that preserves each
+ * kind's internal order and never drops or duplicates an exercise — so
+ * authoritative grading, which looks up by id, is unaffected.
+ */
+export function interleave(
+  exercises: Exercise[],
+  seed = 1,
+  maxRun = 2,
+): Exercise[] {
+  if (exercises.length <= maxRun) return exercises;
+  const buckets = new Map<ExerciseKind, Exercise[]>();
+  for (const ex of exercises) {
+    const arr = buckets.get(ex.kind) ?? [];
+    arr.push(ex);
+    buckets.set(ex.kind, arr);
+  }
+  const rng = mulberry32(seed);
+  const out: Exercise[] = [];
+  let runKind: ExerciseKind | null = null;
+  let runLen = 0;
+  while (true) {
+    const avail = [...buckets.entries()].filter(([, a]) => a.length > 0);
+    if (avail.length === 0) break;
+    // Avoid extending a run past the cap when another kind is available.
+    let choices = avail;
+    if (runKind !== null && runLen >= maxRun) {
+      const others = avail.filter(([k]) => k !== runKind);
+      if (others.length > 0) choices = others;
+    }
+    // Pick the kind with the most remaining (keeps buckets balanced); break ties
+    // with the seeded RNG for reproducible variety.
+    const maxLen = Math.max(...choices.map(([, a]) => a.length));
+    const top = choices.filter(([, a]) => a.length === maxLen);
+    const [kind, arr] = top[Math.floor(rng() * top.length)];
+    out.push(arr.shift() as Exercise);
+    if (kind === runKind) runLen += 1;
+    else {
+      runKind = kind;
+      runLen = 1;
+    }
+  }
+  return out;
+}
+
 export function buildExerciseSet(
   input: LessonExerciseInput,
   seed = 1,
@@ -331,6 +427,9 @@ export function buildExerciseSet(
   // Supported learners get more ear-training up front; stronger learners fewer.
   const toneCap = difficulty === "supported" ? 5 : difficulty === "stretch" ? 2 : 3;
   exercises.push(...toneWarmup(input.vocab, toneCap));
+  // Word-level tone sequences keep tones a continuous thread past lesson 1 (§12).
+  const seqCap = difficulty === "stretch" ? 1 : 2;
+  exercises.push(...toneSequenceWarmup(input.vocab, seqCap));
 
   if (difficulty === "supported") {
     // Gentler recognition: alternate meaning ↔ pinyin→character only (no
@@ -346,7 +445,7 @@ export function buildExerciseSet(
       exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId));
       exercises.push(genWordOrder(s.sentence, s.itemId, seed + 100 + i));
     });
-    return exercises;
+    return interleave(exercises, seed);
   }
 
   if (difficulty === "stretch") {
@@ -362,7 +461,7 @@ export function buildExerciseSet(
       exercises.push(genWordOrder(s.sentence, s.itemId, seed + 100 + i));
       exercises.push(genTranslateEn2Zh(s.sentence, s.itemId));
     });
-    return exercises;
+    return interleave(exercises, seed);
   }
 
   // core (default) — balanced mix, interleaving recognition directions (§8).
@@ -377,5 +476,5 @@ export function buildExerciseSet(
       exercises.push(genTranslateEn2Zh(s.sentence, s.itemId));
     }
   });
-  return exercises;
+  return interleave(exercises, seed);
 }

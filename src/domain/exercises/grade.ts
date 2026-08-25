@@ -1,16 +1,14 @@
 import type { Exercise, GradeResult } from "./types";
+import { matchesAnswer, normalizeAnswer } from "./answer";
 
 /**
- * Normalize a Chinese/text answer for comparison: strip whitespace and common
- * CN/EN punctuation, lowercase. This makes grading robust to spacing and
- * punctuation without being so loose that wrong answers pass.
+ * Normalize a Chinese/text answer for comparison. Delegates to the shared
+ * {@link normalizeAnswer} so MCQ/listening comparison and translation grading
+ * agree on what "the same answer" means (whitespace, punctuation, full/half
+ * width). Re-exported under the historical name for existing call sites.
  */
 export function normalize(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/[\s]+/g, "")
-    .replace(/[，。！？、,.!?；;：:'"“”‘’()（）]/g, "");
+  return normalizeAnswer(text);
 }
 
 export function gradeExercise(
@@ -34,21 +32,18 @@ export function gradeExercise(
         correct,
         expected: exercise.choices[exercise.answerIndex],
         normalizedResponse,
-        mistake: correct
-          ? undefined
-          : { type: "recognition", pattern: exercise.skill },
+        // The item (exercise.itemRef) is the identity; skill is the category.
+        mistake: correct ? undefined : { type: exercise.skill },
       };
     }
 
     case "fill_blank": {
-      const correct = normalize(exercise.answer) === normalizedResponse;
+      const correct = matchesAnswer(response, exercise.answer);
       return {
         correct,
         expected: exercise.answer,
         normalizedResponse,
-        mistake: correct
-          ? undefined
-          : { type: "vocabulary", pattern: exercise.answer },
+        mistake: correct ? undefined : { type: "vocabulary" },
       };
     }
 
@@ -58,9 +53,7 @@ export function gradeExercise(
         correct,
         expected: exercise.answer,
         normalizedResponse,
-        mistake: correct
-          ? undefined
-          : { type: "word_order", pattern: exercise.skill },
+        mistake: correct ? undefined : { type: "word_order" },
       };
     }
 
@@ -70,15 +63,35 @@ export function gradeExercise(
         correct,
         expected: exercise.answer,
         normalizedResponse,
-        mistake: correct ? undefined : { type: "tones", pattern: exercise.hanzi },
+        // Tone weakness is tracked by target tone, not just by word (§34).
+        mistake: correct
+          ? undefined
+          : { type: "tone", targetTone: Number(exercise.answer) },
+      };
+    }
+
+    case "tone_sequence": {
+      // Answer is a comma-joined tone sequence, e.g. "2,2". Compare digit lists
+      // so "2, 2" / "2,2" / "2 2" all match.
+      const norm = (s: string) => s.replace(/[^0-4]/g, "");
+      const correct = norm(response) === norm(exercise.answer);
+      return {
+        correct,
+        expected: exercise.answer,
+        normalizedResponse,
+        mistake: correct
+          ? undefined
+          : { type: "tone", targetTone: exercise.tones[0] },
       };
     }
 
     case "translate": {
-      const candidates = [exercise.answer, ...(exercise.acceptable ?? [])].map(
-        normalize,
+      // Principled matching: normalization + documented variants (§9,§10).
+      const correct = matchesAnswer(
+        response,
+        exercise.answer,
+        exercise.acceptable ?? [],
       );
-      const correct = candidates.includes(normalizedResponse);
       return {
         correct,
         expected: exercise.answer,
@@ -86,8 +99,8 @@ export function gradeExercise(
         mistake: correct
           ? undefined
           : {
-              type: exercise.direction === "en2zh" ? "production" : "comprehension",
-              pattern: exercise.skill,
+              type:
+                exercise.direction === "en2zh" ? "production" : "comprehension",
             },
       };
     }

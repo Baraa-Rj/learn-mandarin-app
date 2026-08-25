@@ -376,17 +376,29 @@ model ReviewHistory {
   @@index([cardId, reviewedAt])
 }
 
-// Persistent mistake log (§33). Repeated mistakes escalate and can spawn cards.
+// Persistent mistake log (§33,§34). A mistake identifies the *learning item* the
+// learner got wrong (word/character/tone/sentence/…), not merely the exercise
+// type — so weakness detection can answer "which word/tone is weak?" rather than
+// "which exercise kind failed?". Repeated mistakes escalate and spawn review
+// cards through the shared review pipeline (see services/mistakes.ts).
 model Mistake {
   id       String  @id @default(cuid())
   userId   String
   user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // e.g. "aspect_marker", "measure_word", "tone", "word_choice"
+  // Skill/category of the failure, e.g. "tone" | "vocabulary" | "word_order" |
+  // "production" | "comprehension" | "listening" | "recognition" | grammar slug.
   type     String
-  // the specific pattern, e.g. "了" or "third_tone"
-  pattern  String
-  itemType String?
-  itemId   String?
+  // Fine-grained discriminator for mistakes NOT tied to a content row (e.g. a
+  // conversation correction's improved text). "" when (itemType,itemId) is the
+  // identity — avoids collapsing distinct items into one row.
+  pattern  String  @default("")
+  // The underlying learning item (§5,§6). "" when not attributable to a row.
+  // "vocabulary" | "character" | "grammar" | "sentence" | "listening"
+  itemType String  @default("")
+  itemId   String  @default("")
+  // Tone target when type == "tone" (1..4, 0 neutral); null otherwise. Lets the
+  // weakness layer answer "which tones are weak?" independent of the word.
+  targetTone Int?
   frequency Int    @default(1)
   // "low" | "medium" | "high"
   severity String @default("medium")
@@ -397,8 +409,11 @@ model Mistake {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([userId, type, pattern])
+  // Identity is (skill, item, discriminator): the same word failed on the same
+  // skill escalates in place; different words stay distinct weaknesses.
+  @@unique([userId, type, itemType, itemId, pattern])
   @@index([userId, resolved])
+  @@index([userId, itemType, itemId])
 }
 
 // One study session record for streaks + analytics (§28,§46).

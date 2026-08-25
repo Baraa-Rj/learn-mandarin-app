@@ -7,7 +7,8 @@ export type ExerciseKind =
   | "fill_blank"
   | "word_order"
   | "translate"
-  | "tone_id";
+  | "tone_id"
+  | "tone_sequence";
 
 export interface BaseExercise {
   id: string;
@@ -86,17 +87,41 @@ export interface ToneIdExercise extends BaseExercise {
   answer: string; // the correct tone number as a string
 }
 
+/**
+ * Word-level tone sequence (§6, §12 exercise C): hear a multi-syllable word and
+ * pick the tone of each syllable, e.g. 学习 xuéxí → 2 → 2. Extends tone practice
+ * beyond single syllables so tones stay a continuous thread, not a lesson-1 topic.
+ */
+export interface ToneSequenceExercise extends BaseExercise {
+  kind: "tone_sequence";
+  hanzi: string;
+  /** Per-syllable hanzi labels (one tone picker each). */
+  chars: string[];
+  /** Toneless pinyin, safe to show as a scaffold (e.g. "xuexi"). */
+  pinyinPlain: string;
+  audioText: string;
+  /** Correct tone per syllable, e.g. [2,2]. */
+  tones: number[];
+  answer: string; // comma-joined tones, e.g. "2,2"
+}
+
 export type Exercise =
   | McqExercise
   | FillBlankExercise
   | WordOrderExercise
   | TranslateExercise
-  | ToneIdExercise;
+  | ToneIdExercise
+  | ToneSequenceExercise;
 
 export interface GradeResult {
   correct: boolean;
   expected: string;
   normalizedResponse: string;
-  /** Populated on failure so a Mistake can be recorded (§33). */
-  mistake?: { type: string; pattern: string };
+  /**
+   * Populated on failure so an item-specific Mistake can be recorded (§33,§34).
+   * `type` is the skill/category; the learning item itself comes from the
+   * exercise's `itemRef`. `targetTone` is set for tone failures so tone weakness
+   * is tracked independently of the word.
+   */
+  mistake?: { type: string; targetTone?: number };
 }

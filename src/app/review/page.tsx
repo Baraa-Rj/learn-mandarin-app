@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { prisma } from "@/db/prisma";
 import { getReviewQueue } from "@/services/review";
 import { ReviewSession } from "@/components/review/ReviewSession";
+import type { PinyinMode } from "@/domain/profile/types";
 
 export default async function ReviewPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login?callbackUrl=/review");
 
-  const queue = await getReviewQueue(session.user.id);
+  const [queue, profile] = await Promise.all([
+    getReviewQueue(session.user.id),
+    prisma.profile.findUnique({
+      where: { userId: session.user.id },
+      select: { pinyinMode: true },
+    }),
+  ]);
+  const pinyinMode = (profile?.pinyinMode ?? "always") as PinyinMode;
 
   return (
     <div className="mx-auto max-w-xl px-4 py-10">
@@ -33,7 +42,7 @@ export default async function ReviewPage() {
           </p>
         </div>
       ) : (
-        <ReviewSession initialItems={queue.items} />
+        <ReviewSession initialItems={queue.items} pinyinMode={pinyinMode} />
       )}
 
       {queue.deferred > 0 && (

@@ -11,9 +11,8 @@ import {
   difficultyFor,
   type Difficulty,
 } from "@/domain/exercises/difficulty";
-import { newCardState } from "@/domain/srs/scheduler";
 import { XP } from "@/domain/gamification/xp";
-import { recordMistake, resolveMistakes } from "./mistakes";
+import { recordMistakeWithReview, resolveMistakesForItem } from "./mistakes";
 import { recordActivity } from "./gamification";
 import { recordSkillAttempt } from "./skills";
 
@@ -44,6 +43,7 @@ async function lessonExerciseInput(
       simplified: v.simplified,
       pinyin: v.pinyin,
       definition: v.definition,
+      tonePattern: v.tonePattern,
     });
     const s = v.sentences[0];
     if (s && s.simplified.includes(v.simplified)) {
@@ -114,6 +114,8 @@ export function toClientExercise(ex: Exercise): Record<string, unknown> {
   delete clone.answer;
   delete clone.answerIndex;
   delete clone.acceptable;
+  // tone_sequence's `tones` array IS the answer — never ship it.
+  delete clone.tones;
   // sound_to_char's written prompt IS the answer — the learner must identify it
   // from audio alone, so never ship the prompt for that variant.
   if (ex.kind === "mcq" && ex.variant === "sound_to_char") {
@@ -155,27 +157,31 @@ export async function gradeLessonExercise(
   );
 
   if (!result.correct && result.mistake) {
-    await recordMistake(userId, {
-      type: result.mistake.type,
-      pattern: result.mistake.pattern,
-      itemType: exercise.itemRef.itemType,
-      itemId: exercise.itemRef.itemId,
-      exampleWrong: response,
-      exampleRight: result.expected,
-      source: "exercise",
-    });
-
-    // Make sure the underlying vocab is in review so the learner sees it again.
-    // Tone ID is ear-training, so it re-surfaces on the listening dimension.
-    if (exercise.itemRef.itemType === "vocabulary") {
-      const dimension = exercise.kind === "tone_id" ? "listening" : "recall";
-      await ensureReviewCard(userId, "vocabulary", exercise.itemRef.itemId, dimension);
-    }
+    // Tone drills are ear-training, so they re-surface on the listening
+    // dimension; everything else on recall. The shared pipeline records the
+    // item-specific mistake AND ensures the item is in the FSRS deck (§57).
+    const toneDrill =
+      exercise.kind === "tone_id" || exercise.kind === "tone_sequence";
+    await recordMistakeWithReview(
+      userId,
+      {
+        type: result.mistake.type,
+        itemType: exercise.itemRef.itemType,
+        itemId: exercise.itemRef.itemId,
+        targetTone: result.mistake.targetTone,
+        exampleWrong: response,
+        exampleRight: result.expected,
+        source: "exercise",
+      },
+      toneDrill ? { reviewDimension: "listening" } : {},
+    );
   } else if (result.correct && exercise.kind !== "mcq") {
-    // Resolve by the pattern the mistake was recorded under: tone mistakes key on
-    // the hanzi, everything else on the expected answer text.
-    const pattern = exercise.kind === "tone_id" ? exercise.hanzi : result.expected;
-    await resolveMistakes(userId, pattern);
+    // Getting the item right clears its active mistakes (§57 mastery).
+    await resolveMistakesForItem(
+      userId,
+      exercise.itemRef.itemType,
+      exercise.itemRef.itemId,
+    );
   }
 
   // XP for a correct answer only (wrong answers earn 0). One stable refId per
@@ -191,35 +197,4 @@ export async function gradeLessonExercise(
   );
 
   return { ...result, feedback };
-}
-
-async function ensureReviewCard(
-  userId: string,
-  itemType: string,
-  itemId: string,
-  dimension: string,
-) {
-  const existing = await prisma.reviewCard.findUnique({
-    where: { userId_itemType_itemId_dimension: { userId, itemType, itemId, dimension } },
-  });
-  if (existing) return;
-  const s = newCardState();
-  await prisma.reviewCard.create({
-    data: {
-      userId,
-      itemType,
-      itemId,
-      dimension,
-      due: s.due,
-      stability: s.stability,
-      difficulty: s.difficulty,
-      elapsedDays: s.elapsedDays,
-      scheduledDays: s.scheduledDays,
-      reps: s.reps,
-      lapses: s.lapses,
-      learningSteps: s.learningSteps,
-      state: s.state,
-      lastReview: s.lastReview,
-    },
-  });
 }

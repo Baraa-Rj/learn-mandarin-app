@@ -8,12 +8,28 @@ import {
   genMcqSoundToChar,
   genRecognitionMcq,
   genToneId,
+  genToneSequence,
   genWordOrder,
+  interleave,
   seededShuffle,
   mulberry32,
   type VocabForExercise,
   type SentenceForExercise,
 } from "./generate";
+import type { Exercise } from "./types";
+
+/** Longest run of consecutive same-kind exercises in a list. */
+function longestRun(list: Exercise[]): number {
+  let max = 0;
+  let cur = 0;
+  let prev: string | null = null;
+  for (const e of list) {
+    cur = e.kind === prev ? cur + 1 : 1;
+    prev = e.kind;
+    if (cur > max) max = cur;
+  }
+  return max;
+}
 
 const VOCAB: VocabForExercise[] = [
   { id: "1", simplified: "苹果", pinyin: "píngguǒ", definition: "apple" },
@@ -161,13 +177,15 @@ describe("tone id generation + grading", () => {
     expect(ex.choices).toContain("3");
   });
 
-  it("grades the right tone correct and a wrong tone as a tones mistake", () => {
+  it("grades the right tone correct and a wrong tone as a tone mistake", () => {
     const ex = genToneId(VOCAB[2]); // 茶 chá → 2nd
     if (!ex) return;
     expect(gradeExercise(ex, "2").correct).toBe(true);
     const wrong = gradeExercise(ex, "4");
     expect(wrong.correct).toBe(false);
-    expect(wrong.mistake?.type).toBe("tones");
+    // Item-specific weakness: category "tone" + the target tone (§34).
+    expect(wrong.mistake?.type).toBe("tone");
+    expect(wrong.mistake?.targetTone).toBe(2);
   });
 
   it("returns null for multi-character words (no single tone to identify)", () => {
@@ -194,8 +212,133 @@ describe("tone id generation + grading", () => {
     const set = buildExerciseSet({ vocab: VOCAB, sentences: [] }, 5);
     const tone = set.filter((e) => e.kind === "tone_id");
     expect(tone.length).toBeGreaterThan(0);
-    // Warm-up leads the set.
-    expect(set[0].kind).toBe("tone_id");
+    // Tone drills appear early (within the first stretch) even after
+    // interleaving reorders the set to avoid homogeneous blocks (§8,§17).
+    expect(set.slice(0, 4).some((e) => e.kind === "tone_id")).toBe(true);
+  });
+});
+
+describe("tone coverage across the four tones (§6,§12)", () => {
+  const byTone: Record<number, VocabForExercise> = {
+    1: { id: "t1", simplified: "他", pinyin: "tā", definition: "he" },
+    2: { id: "t2", simplified: "茶", pinyin: "chá", definition: "tea" },
+    3: { id: "t3", simplified: "水", pinyin: "shuǐ", definition: "water" },
+    4: { id: "t4", simplified: "菜", pinyin: "cài", definition: "dish" },
+  };
+
+  for (const tone of [1, 2, 3, 4]) {
+    it(`generates and grades a tone-${tone} identification`, () => {
+      const ex = genToneId(byTone[tone]);
+      expect(ex?.answer).toBe(String(tone));
+      expect(gradeExercise(ex!, String(tone)).correct).toBe(true);
+      const wrong = gradeExercise(ex!, String(((tone % 4) + 1)));
+      expect(wrong.correct).toBe(false);
+      expect(wrong.mistake?.type).toBe("tone");
+      expect(wrong.mistake?.targetTone).toBe(tone);
+    });
+  }
+
+  it("a built set drills multiple distinct tones (full 1-4 coverage spans lessons)", () => {
+    // The per-lesson tone warm-up is capped (so a lesson isn't all tone drills),
+    // so one set won't always hit all four; across the curriculum every tone is
+    // covered. Here we assert the set meaningfully spans tones rather than
+    // repeating one — the per-tone tests above prove each of 1-4 is testable.
+    const set = buildExerciseSet(
+      { vocab: [byTone[1], byTone[2], byTone[3], byTone[4]], sentences: [] },
+      3,
+    );
+    const answered = new Set(
+      set.filter((e) => e.kind === "tone_id").map((e) => (e as { answer: string }).answer),
+    );
+    expect(answered.size).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("tone sequence (multi-syllable) generation + grading (§12)", () => {
+  it("derives the tone sequence from the authoritative tone pattern", () => {
+    const ex = genToneSequence({
+      id: "x",
+      simplified: "学习",
+      pinyin: "xuéxí",
+      definition: "to study",
+      tonePattern: "2,2",
+    });
+    expect(ex).not.toBeNull();
+    expect(ex!.tones).toEqual([2, 2]);
+    expect(ex!.answer).toBe("2,2");
+    expect(ex!.chars).toEqual(["学", "习"]);
+    // Toned pinyin is never leaked; only the toneless form scaffolds it.
+    expect(ex!.pinyinPlain).toBe("xuexi");
+  });
+
+  it("handles a neutral-tone syllable (谢谢 → 4,0)", () => {
+    const ex = genToneSequence({
+      id: "y",
+      simplified: "谢谢",
+      pinyin: "xièxie",
+      definition: "thanks",
+      tonePattern: "4,0",
+    });
+    expect(ex!.tones).toEqual([4, 0]);
+  });
+
+  it("grades tolerant of separators and records a tone mistake", () => {
+    const ex = genToneSequence({
+      id: "z",
+      simplified: "学习",
+      pinyin: "xuéxí",
+      definition: "to study",
+      tonePattern: "2,2",
+    })!;
+    expect(gradeExercise(ex, "2, 2").correct).toBe(true);
+    expect(gradeExercise(ex, "2 2").correct).toBe(true);
+    const wrong = gradeExercise(ex, "3,2");
+    expect(wrong.correct).toBe(false);
+    expect(wrong.mistake?.type).toBe("tone");
+  });
+
+  it("returns null for single characters or a mismatched pattern", () => {
+    expect(
+      genToneSequence({ id: "a", simplified: "水", pinyin: "shuǐ", definition: "water", tonePattern: "3" }),
+    ).toBeNull();
+    expect(
+      genToneSequence({ id: "b", simplified: "学习", pinyin: "xuéxí", definition: "x", tonePattern: "2" }),
+    ).toBeNull();
+  });
+});
+
+describe("interleave — no homogeneous blocks (§8,§17)", () => {
+  it("breaks up a homogeneous block down to the run cap when feasible", () => {
+    // The pathological shape the audit found (a big MCQ block), balanced enough
+    // that runs of ≤2 are achievable: 6 MCQ + 6 other exercises.
+    const many: Exercise[] = [];
+    for (let i = 0; i < 6; i++)
+      many.push(genMcqMeaning(VOCAB[i % VOCAB.length], VOCAB, i));
+    const sentence: SentenceForExercise = {
+      id: "s",
+      simplified: "我喝茶",
+      pinyin: "wǒ hē chá",
+      english: "I drink tea",
+    };
+    for (let i = 0; i < 6; i++)
+      many.push(genWordOrder(sentence, `s${i}`, i));
+
+    // Before: one block of 6 identical MCQs.
+    expect(longestRun(many)).toBe(6);
+    const mixed = interleave(many, 7, 2);
+    expect(mixed).toHaveLength(many.length); // nothing dropped/duplicated
+    expect(longestRun(mixed)).toBeLessThanOrEqual(2);
+  });
+
+  it("a full lesson set has multiple exercise kinds and no long blocks", () => {
+    const sentences = [
+      { itemId: "s1", blankWord: "茶", sentence: { id: "s1", simplified: "我喝茶", pinyin: "wǒ hē chá", english: "I drink tea" } },
+      { itemId: "s2", blankWord: "水", sentence: { id: "s2", simplified: "我喝水", pinyin: "wǒ hē shuǐ", english: "I drink water" } },
+    ];
+    const set = buildExerciseSet({ vocab: VOCAB, sentences }, 5);
+    const kinds = new Set(set.map((e) => e.kind));
+    expect(kinds.size).toBeGreaterThanOrEqual(3);
+    expect(longestRun(set)).toBeLessThanOrEqual(2);
   });
 });
 

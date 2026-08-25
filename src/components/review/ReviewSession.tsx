@@ -5,8 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSfx } from "@/lib/audio/useSfx";
 import { useGameFeedback } from "@/components/gamification/GamificationProvider";
+import { SpeakButton } from "@/components/audio/SpeakButton";
 import type { GameFeedback } from "@/domain/gamification/events";
 import type { ReviewItemView } from "@/services/review";
+import type { PinyinMode } from "@/domain/profile/types";
+
+// Item types whose Chinese text can be spoken by TTS.
+const SPEAKABLE = new Set(["vocabulary", "character", "listening", "sentence"]);
 
 type Rating = "again" | "hard" | "good" | "easy";
 const RATING_BUTTONS: { rating: Rating; label: string; cls: string }[] = [
@@ -16,7 +21,13 @@ const RATING_BUTTONS: { rating: Rating; label: string; cls: string }[] = [
   { rating: "easy", label: "Easy", cls: "bg-[var(--accent)] text-white" },
 ];
 
-export function ReviewSession({ initialItems }: { initialItems: ReviewItemView[] }) {
+export function ReviewSession({
+  initialItems,
+  pinyinMode = "always",
+}: {
+  initialItems: ReviewItemView[];
+  pinyinMode?: PinyinMode;
+}) {
   const router = useRouter();
   const sfx = useSfx();
   const { report } = useGameFeedback();
@@ -70,6 +81,15 @@ export function ReviewSession({ initialItems }: { initialItems: ReviewItemView[]
     );
   }
 
+  // The Chinese text on this card and when it's safe to hear it (§16): if the
+  // Chinese is the answer (recall), only after reveal; otherwise any time.
+  const chineseText = SPEAKABLE.has(current.itemType)
+    ? current.dimension === "recall"
+      ? current.answer
+      : current.prompt
+    : null;
+  const audioAfterReveal = current.dimension === "recall";
+
   const dimensionLabel =
     current.dimension === "recall"
       ? "Produce the Chinese"
@@ -91,15 +111,25 @@ export function ReviewSession({ initialItems }: { initialItems: ReviewItemView[]
       <div className="card min-h-[220px] flex flex-col items-center justify-center text-center gap-3">
         <p className="hanzi text-4xl font-semibold">{current.prompt}</p>
 
+        {/* Audio when the Chinese is the *prompt* (recognition/listening) —
+            hearing it doesn't reveal the meaning answer (§16). */}
+        {chineseText && !audioAfterReveal && <SpeakButton text={chineseText} />}
+
         {revealed ? (
-          <div className="space-y-1">
-            {current.pinyin && current.dimension !== "recall" && (
-              <p className="text-[var(--accent)] text-lg">{current.pinyin}</p>
-            )}
+          <div className="space-y-1 flex flex-col items-center">
+            {current.pinyin &&
+              current.dimension !== "recall" &&
+              pinyinMode !== "never" && (
+                <p className="text-[var(--accent)] text-lg">{current.pinyin}</p>
+              )}
             <p className="text-xl">{current.answer}</p>
-            {current.pinyin && current.dimension === "recall" && (
-              <p className="text-[var(--accent)]">{current.pinyin}</p>
-            )}
+            {current.pinyin &&
+              current.dimension === "recall" &&
+              pinyinMode !== "never" && (
+                <p className="text-[var(--accent)]">{current.pinyin}</p>
+              )}
+            {/* Audio when the Chinese is the *answer* (recall) — only now. */}
+            {chineseText && audioAfterReveal && <SpeakButton text={chineseText} />}
           </div>
         ) : (
           <button className="btn" onClick={() => setRevealed(true)}>

@@ -14,6 +14,9 @@ export interface SpeakTarget {
   hanzi: string;
   pinyin: string;
   english: string;
+  /** The content row this phrase comes from, so a miss can re-enter review. */
+  itemType?: "vocabulary" | "sentence";
+  itemId?: string;
 }
 
 const RATING_TEXT: Record<string, string> = {
@@ -149,7 +152,12 @@ export function SpeakingPractice({ targets }: { targets: SpeakTarget[] }) {
     fetch("/api/speak/attempt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ correct, phrase: target.hanzi }),
+      body: JSON.stringify({
+        correct,
+        phrase: target.hanzi,
+        itemType: target.itemType,
+        itemId: target.itemId,
+      }),
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { feedback?: GameFeedback } | null) => report(d?.feedback))
