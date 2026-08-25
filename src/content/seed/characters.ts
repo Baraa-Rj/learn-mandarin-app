@@ -1,7 +1,9 @@
 import type { SeedCharacter } from "../types";
 
-// ~45 high-frequency characters (HSK 1–2). Taught through words + sentences
-// elsewhere; this table holds the reference detail (§8).
+// ~102 high-frequency characters (HSK 1–3). Taught through words + sentences
+// elsewhere; this table holds the reference detail (§8). Phase 3 completed the
+// word→character decomposition graph: every character referenced by a word's
+// characterList now has a full row here (see src/content/validate.ts).
 export const CHARACTERS: SeedCharacter[] = [
   { hanzi: "我", pinyin: "wǒ", tone: 3, meaning: "I; me", radical: "戈", components: ["手", "戈"], strokeCount: 7, hskLevel: 1, frequencyRank: 9, commonWords: ["我们", "我的"] },
   { hanzi: "你", pinyin: "nǐ", tone: 3, meaning: "you", radical: "亻", components: ["亻", "尔"], strokeCount: 7, hskLevel: 1, frequencyRank: 20, commonWords: ["你们", "你好"] },
@@ -48,4 +50,65 @@ export const CHARACTERS: SeedCharacter[] = [
   { hanzi: "很", pinyin: "hěn", tone: 3, meaning: "very", radical: "彳", components: ["彳", "艮"], strokeCount: 9, hskLevel: 1, frequencyRank: 95, commonWords: ["很好", "很多"] },
   { hanzi: "谢", pinyin: "xiè", tone: 4, meaning: "to thank", radical: "讠", components: ["讠", "身", "寸"], strokeCount: 12, hskLevel: 1, frequencyRank: 500, commonWords: ["谢谢", "感谢"] },
   { hanzi: "爱", pinyin: "ài", tone: 4, meaning: "to love", radical: "爪", components: ["爫", "冖", "友"], strokeCount: 10, hskLevel: 1, frequencyRank: 160, commonWords: ["爱情", "喜爱", "可爱"] },
+
+  // Phase 3: component characters that decompose the existing vocabulary. Seeded
+  // as full reference rows so the word→character graph is complete and the Hanzi
+  // module can teach them. Ordered roughly by the words that introduce them.
+  { hanzi: "再", pinyin: "zài", tone: 4, meaning: "again; once more", radical: "冂", components: ["一", "冂"], strokeCount: 6, hskLevel: 1, frequencyRank: 210, commonWords: ["再见", "再次"] },
+  { hanzi: "见", pinyin: "jiàn", tone: 4, meaning: "to see; to meet", radical: "见", components: ["见"], strokeCount: 4, hskLevel: 1, frequencyRank: 100, commonWords: ["再见", "看见", "意见"] },
+  { hanzi: "习", pinyin: "xí", tone: 2, meaning: "to practice; habit", radical: "乙", components: ["习"], strokeCount: 3, hskLevel: 1, frequencyRank: 260, commonWords: ["学习", "习惯", "复习"] },
+  { hanzi: "校", pinyin: "xiào", tone: 4, meaning: "school", radical: "木", components: ["木", "交"], strokeCount: 10, hskLevel: 1, frequencyRank: 240, commonWords: ["学校", "校长", "校园"] },
+  { hanzi: "老", pinyin: "lǎo", tone: 3, meaning: "old", radical: "耂", components: ["耂", "匕"], strokeCount: 6, hskLevel: 1, frequencyRank: 130, commonWords: ["老师", "老人", "老板"] },
+  { hanzi: "师", pinyin: "shī", tone: 1, meaning: "teacher; master", radical: "巾", components: ["师"], strokeCount: 6, hskLevel: 1, frequencyRank: 150, commonWords: ["老师", "师傅"] },
+  { hanzi: "朋", pinyin: "péng", tone: 2, meaning: "friend", radical: "月", components: ["月", "月"], strokeCount: 8, hskLevel: 1, frequencyRank: 300, commonWords: ["朋友"] },
+  { hanzi: "友", pinyin: "yǒu", tone: 3, meaning: "friend", radical: "又", components: ["𠂇", "又"], strokeCount: 4, hskLevel: 1, frequencyRank: 190, commonWords: ["朋友", "友好", "友谊"] },
+  { hanzi: "名", pinyin: "míng", tone: 2, meaning: "name", radical: "口", components: ["夕", "口"], strokeCount: 6, hskLevel: 1, frequencyRank: 170, commonWords: ["名字", "有名", "名片"] },
+  { hanzi: "字", pinyin: "zì", tone: 4, meaning: "character; word", radical: "宀", components: ["宀", "子"], strokeCount: 6, hskLevel: 1, frequencyRank: 220, commonWords: ["名字", "汉字", "写字"] },
+  { hanzi: "喜", pinyin: "xǐ", tone: 3, meaning: "to like; happy", radical: "口", components: ["壴", "口"], strokeCount: 12, hskLevel: 1, frequencyRank: 320, commonWords: ["喜欢", "喜爱", "恭喜"] },
+  { hanzi: "欢", pinyin: "huān", tone: 1, meaning: "joyful; merry", radical: "欠", components: ["又", "欠"], strokeCount: 6, hskLevel: 1, frequencyRank: 330, commonWords: ["喜欢", "欢迎", "欢乐"] },
+  { hanzi: "苹", pinyin: "píng", tone: 2, meaning: "apple (in 苹果)", radical: "艹", components: ["艹", "平"], strokeCount: 8, hskLevel: 1, frequencyRank: 900, commonWords: ["苹果"] },
+  { hanzi: "果", pinyin: "guǒ", tone: 3, meaning: "fruit; result", radical: "木", components: ["田", "木"], strokeCount: 8, hskLevel: 1, frequencyRank: 240, commonWords: ["水果", "苹果", "结果"] },
+  { hanzi: "茶", pinyin: "chá", tone: 2, meaning: "tea", radical: "艹", components: ["艹", "人", "木"], strokeCount: 9, hskLevel: 1, frequencyRank: 600, commonWords: ["喝茶", "红茶", "茶叶"] },
+  { hanzi: "菜", pinyin: "cài", tone: 4, meaning: "dish; vegetable", radical: "艹", components: ["艹", "采"], strokeCount: 11, hskLevel: 1, frequencyRank: 320, commonWords: ["蔬菜", "点菜", "菜单"] },
+  { hanzi: "现", pinyin: "xiàn", tone: 4, meaning: "now; to appear", radical: "王", components: ["王", "见"], strokeCount: 8, hskLevel: 1, frequencyRank: 130, commonWords: ["现在", "发现", "现代"] },
+  { hanzi: "在", pinyin: "zài", tone: 4, meaning: "at; in; to exist", radical: "土", components: ["才", "土"], strokeCount: 6, hskLevel: 1, frequencyRank: 10, commonWords: ["现在", "正在", "存在"] },
+  { hanzi: "忙", pinyin: "máng", tone: 2, meaning: "busy", radical: "忄", components: ["忄", "亡"], strokeCount: 6, hskLevel: 2, frequencyRank: 500, commonWords: ["帮忙", "忙碌"] },
+  { hanzi: "也", pinyin: "yě", tone: 3, meaning: "also; too", radical: "乙", components: ["也"], strokeCount: 3, hskLevel: 1, frequencyRank: 40, commonWords: ["也许"] },
+  { hanzi: "都", pinyin: "dōu", tone: 1, meaning: "all; both", radical: "阝", components: ["者", "阝"], strokeCount: 10, hskLevel: 1, frequencyRank: 55, commonWords: ["都是", "首都"] },
+  { hanzi: "没", pinyin: "méi", tone: 2, meaning: "not; without", radical: "氵", components: ["氵", "殳"], strokeCount: 7, hskLevel: 1, frequencyRank: 90, commonWords: ["没有", "没关系"] },
+  { hanzi: "要", pinyin: "yào", tone: 4, meaning: "to want; must", radical: "西", components: ["覀", "女"], strokeCount: 9, hskLevel: 1, frequencyRank: 22, commonWords: ["需要", "重要", "要是"] },
+  { hanzi: "能", pinyin: "néng", tone: 2, meaning: "can; to be able to", radical: "月", components: ["厶", "月", "匕"], strokeCount: 10, hskLevel: 1, frequencyRank: 48, commonWords: ["可能", "能力", "不能"] },
+  { hanzi: "东", pinyin: "dōng", tone: 1, meaning: "east", radical: "一", components: ["东"], strokeCount: 5, hskLevel: 1, frequencyRank: 200, commonWords: ["东西", "东方", "山东"] },
+  { hanzi: "西", pinyin: "xī", tone: 1, meaning: "west", radical: "西", components: ["西"], strokeCount: 6, hskLevel: 1, frequencyRank: 200, commonWords: ["东西", "西方", "西瓜"] },
+  { hanzi: "商", pinyin: "shāng", tone: 1, meaning: "commerce; to discuss", radical: "口", components: ["立", "冋"], strokeCount: 11, hskLevel: 1, frequencyRank: 700, commonWords: ["商店", "商业", "商人"] },
+  { hanzi: "店", pinyin: "diàn", tone: 4, meaning: "shop; store", radical: "广", components: ["广", "占"], strokeCount: 8, hskLevel: 1, frequencyRank: 700, commonWords: ["商店", "饭店", "书店"] },
+  { hanzi: "贵", pinyin: "guì", tone: 4, meaning: "expensive; honored", radical: "贝", components: ["中", "一", "贝"], strokeCount: 9, hskLevel: 1, frequencyRank: 650, commonWords: ["太贵", "宝贵", "贵姓"] },
+  { hanzi: "便", pinyin: "biàn", tone: 4, meaning: "convenient (pián in 便宜)", radical: "亻", components: ["亻", "更"], strokeCount: 9, hskLevel: 2, frequencyRank: 400, commonWords: ["方便", "便宜", "便利"] },
+  { hanzi: "宜", pinyin: "yí", tone: 2, meaning: "suitable; cheap (in 便宜)", radical: "宀", components: ["宀", "且"], strokeCount: 8, hskLevel: 2, frequencyRank: 800, commonWords: ["便宜", "适宜"] },
+  { hanzi: "价", pinyin: "jià", tone: 4, meaning: "price; value", radical: "亻", components: ["亻", "介"], strokeCount: 6, hskLevel: 3, frequencyRank: 500, commonWords: ["价格", "价钱", "物价"] },
+  { hanzi: "格", pinyin: "gé", tone: 2, meaning: "pattern; standard", radical: "木", components: ["木", "各"], strokeCount: 10, hskLevel: 3, frequencyRank: 500, commonWords: ["价格", "格子", "合格"] },
+  { hanzi: "块", pinyin: "kuài", tone: 4, meaning: "piece; unit of currency", radical: "土", components: ["土", "夬"], strokeCount: 7, hskLevel: 1, frequencyRank: 500, commonWords: ["一块", "块钱"] },
+  { hanzi: "一", pinyin: "yī", tone: 1, meaning: "one", radical: "一", components: ["一"], strokeCount: 1, hskLevel: 1, frequencyRank: 2, commonWords: ["一个", "一起", "第一"] },
+  { hanzi: "二", pinyin: "èr", tone: 4, meaning: "two", radical: "二", components: ["二"], strokeCount: 2, hskLevel: 1, frequencyRank: 100, commonWords: ["二十", "第二"] },
+  { hanzi: "三", pinyin: "sān", tone: 1, meaning: "three", radical: "一", components: ["三"], strokeCount: 3, hskLevel: 1, frequencyRank: 110, commonWords: ["三个", "三十", "星期三"] },
+  { hanzi: "工", pinyin: "gōng", tone: 1, meaning: "work; labor", radical: "工", components: ["工"], strokeCount: 3, hskLevel: 1, frequencyRank: 140, commonWords: ["工作", "工人", "工厂"] },
+  { hanzi: "作", pinyin: "zuò", tone: 4, meaning: "to do; to make", radical: "亻", components: ["亻", "乍"], strokeCount: 7, hskLevel: 1, frequencyRank: 140, commonWords: ["工作", "作业", "合作"] },
+  { hanzi: "公", pinyin: "gōng", tone: 1, meaning: "public; company", radical: "八", components: ["八", "厶"], strokeCount: 4, hskLevel: 1, frequencyRank: 160, commonWords: ["公司", "公园", "公共"] },
+  { hanzi: "司", pinyin: "sī", tone: 1, meaning: "to manage; company", radical: "口", components: ["司"], strokeCount: 5, hskLevel: 1, frequencyRank: 300, commonWords: ["公司", "司机"] },
+  { hanzi: "供", pinyin: "gōng", tone: 1, meaning: "to supply; provide", radical: "亻", components: ["亻", "共"], strokeCount: 8, hskLevel: 3, frequencyRank: 900, commonWords: ["供应", "提供", "供给"] },
+  { hanzi: "应", pinyin: "yīng", tone: 1, meaning: "should; to respond (yìng)", radical: "广", components: ["广", "㇉"], strokeCount: 7, hskLevel: 2, frequencyRank: 130, commonWords: ["供应", "应该", "答应"] },
+  { hanzi: "订", pinyin: "dìng", tone: 4, meaning: "to order; to book", radical: "讠", components: ["讠", "丁"], strokeCount: 4, hskLevel: 3, frequencyRank: 1200, commonWords: ["订单", "预订", "订购"] },
+  { hanzi: "单", pinyin: "dān", tone: 1, meaning: "single; list; sheet", radical: "丷", components: ["丷", "日", "十"], strokeCount: 8, hskLevel: 2, frequencyRank: 500, commonWords: ["订单", "菜单", "简单"] },
+  { hanzi: "质", pinyin: "zhì", tone: 4, meaning: "quality; substance", radical: "贝", components: ["厂", "十", "贝"], strokeCount: 8, hskLevel: 3, frequencyRank: 800, commonWords: ["质量", "本质", "素质"] },
+  { hanzi: "量", pinyin: "liàng", tone: 4, meaning: "quantity; to measure (liáng)", radical: "里", components: ["日", "一", "里"], strokeCount: 12, hskLevel: 3, frequencyRank: 400, commonWords: ["质量", "数量", "力量"] },
+  { hanzi: "发", pinyin: "fā", tone: 1, meaning: "to send; to issue (fà: hair)", radical: "又", components: ["发"], strokeCount: 5, hskLevel: 1, frequencyRank: 100, commonWords: ["发货", "出发", "头发"] },
+  { hanzi: "货", pinyin: "huò", tone: 4, meaning: "goods; merchandise", radical: "贝", components: ["化", "贝"], strokeCount: 8, hskLevel: 3, frequencyRank: 700, commonWords: ["发货", "货物", "百货"] },
+  { hanzi: "付", pinyin: "fù", tone: 4, meaning: "to pay; to hand over", radical: "亻", components: ["亻", "寸"], strokeCount: 5, hskLevel: 2, frequencyRank: 500, commonWords: ["付款", "支付", "付钱"] },
+  { hanzi: "款", pinyin: "kuǎn", tone: 3, meaning: "sum of money; style", radical: "欠", components: ["士", "示", "欠"], strokeCount: 12, hskLevel: 3, frequencyRank: 800, commonWords: ["付款", "款式"] },
+  { hanzi: "请", pinyin: "qǐng", tone: 3, meaning: "please; to invite", radical: "讠", components: ["讠", "青"], strokeCount: 10, hskLevel: 1, frequencyRank: 300, commonWords: ["请问", "请客", "申请"] },
+  { hanzi: "问", pinyin: "wèn", tone: 4, meaning: "to ask", radical: "门", components: ["门", "口"], strokeCount: 6, hskLevel: 1, frequencyRank: 120, commonWords: ["请问", "问题", "问好"] },
+  { hanzi: "对", pinyin: "duì", tone: 4, meaning: "correct; toward; pair", radical: "寸", components: ["又", "寸"], strokeCount: 5, hskLevel: 1, frequencyRank: 50, commonWords: ["对不起", "不对", "对面"] },
+  { hanzi: "起", pinyin: "qǐ", tone: 3, meaning: "to rise; to get up", radical: "走", components: ["走", "己"], strokeCount: 10, hskLevel: 1, frequencyRank: 90, commonWords: ["对不起", "一起", "起来"] },
+  { hanzi: "关", pinyin: "guān", tone: 1, meaning: "to close; to concern", radical: "丷", components: ["丷", "天"], strokeCount: 6, hskLevel: 2, frequencyRank: 130, commonWords: ["关系", "关门", "关心"] },
+  { hanzi: "系", pinyin: "xì", tone: 4, meaning: "connection; system", radical: "糸", components: ["丿", "糸"], strokeCount: 7, hskLevel: 2, frequencyRank: 200, commonWords: ["关系", "联系", "系统"] },
 ];
