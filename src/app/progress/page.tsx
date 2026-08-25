@@ -2,19 +2,22 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getProgress } from "@/services/progress";
 import { getGamificationSummary } from "@/services/gamification";
+import { getWeaknessSummary } from "@/services/weakness";
 import {
   AchievementsGrid,
   DailyGoals,
   LevelCard,
 } from "@/components/gamification/ProgressPanels";
+import { WeaknessPanel } from "@/components/progress/WeaknessPanel";
 
 export default async function ProgressPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login?callbackUrl=/progress");
 
-  const [p, game] = await Promise.all([
+  const [p, game, weakness] = await Promise.all([
     getProgress(session.user.id),
     getGamificationSummary(session.user.id),
+    getWeaknessSummary(session.user.id),
   ]);
 
   return (
@@ -84,22 +87,19 @@ export default async function ProgressPage() {
         and mistakes as portable JSON any time.
       </p>
 
-      <h2 className="mt-8 mb-3 font-semibold">Mistakes to work on (§34)</h2>
-      {p.mistakes.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">Nothing logged yet. Practice and conversation will surface areas to improve.</p>
-      ) : (
-        <ul className="space-y-2">
-          {p.mistakes.map((m, i) => (
-            <li key={i} className="card flex items-center justify-between">
-              <div>
-                <span className="hanzi">{m.pattern}</span>
-                <span className="text-xs text-[var(--muted)] ml-2">({m.type})</span>
-              </div>
-              <span className="pill">{m.severity} · seen ×{m.frequency}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="mt-8 flex items-center justify-between flex-wrap gap-2">
+        <h2 className="font-semibold">Your weak areas (§34)</h2>
+        {weakness.tones.length > 0 && (
+          <a href="/tones" className="btn btn-accent">
+            Practise tones →
+          </a>
+        )}
+      </div>
+      <p className="text-sm text-[var(--muted)] mt-1 mb-3">
+        The specific words, characters and tones you miss most — so you know
+        exactly what to practise.
+      </p>
+      <WeaknessPanel summary={weakness} />
     </div>
   );
 }

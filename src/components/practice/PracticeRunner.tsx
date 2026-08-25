@@ -81,6 +81,7 @@ export function PracticeRunner({
   exercises,
   difficulty = "core",
   pinyinMode = "always",
+  gradeUrl = "/api/practice/grade",
   nextHref,
   nextTitle,
 }: {
@@ -88,6 +89,8 @@ export function PracticeRunner({
   exercises: ClientExercise[];
   difficulty?: Difficulty;
   pinyinMode?: PinyinMode;
+  /** Grading endpoint. Defaults to lesson practice; tone practice overrides it. */
+  gradeUrl?: string;
   nextHref?: string;
   nextTitle?: string;
 }) {
@@ -213,7 +216,7 @@ export function PracticeRunner({
       setSelected(choiceIdx);
       haptics.select();
     }
-    const res = await fetch("/api/practice/grade", {
+    const res = await fetch(gradeUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ slug, exerciseId: ex.id, response: value, difficulty }),

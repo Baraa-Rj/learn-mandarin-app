@@ -35,16 +35,37 @@ export function dueCards(cards: QueueCard[], now: Date): QueueCard[] {
 }
 
 /**
- * Order due cards by urgency: lapsed/relearning first (they're fragile), then
- * by lowest retrievability (closest to being forgotten), then oldest due.
+ * A per-card weakness weight in [0,1] (0 = no known weakness, 1 = maximally
+ * weak). Weakness comes from the mistake log — it decides *what* deserves extra
+ * priority, NOT *when* a card is due (FSRS owns scheduling). Phase 2.
  */
-export function prioritize(cards: QueueCard[]): QueueCard[] {
+export type WeaknessLookup = (card: QueueCard) => number;
+
+// How much a maximally-weak item may jump the queue, in retrievability-equivalent
+// units. Deliberately modest: urgency (a near-forgotten card) still dominates, so
+// weakness is a nudge among due cards, never a reschedule and never a takeover
+// that traps the learner drilling the same failures.
+const WEAK_BOOST = 0.2;
+
+/**
+ * Order due cards by urgency: lapsed/relearning first (they're fragile), then by
+ * lowest retrievability (closest to being forgotten), then oldest due. An
+ * optional weakness lookup gives weak items a modest priority nudge within that
+ * order — it never pulls a not-yet-due card forward (that stays FSRS's job).
+ */
+export function prioritize(
+  cards: QueueCard[],
+  weaknessOf?: WeaknessLookup,
+): QueueCard[] {
   const rank = (c: QueueCard) =>
     c.state === State.Relearning ? 0 : c.state === State.Learning ? 1 : 2;
+  const score = (c: QueueCard) =>
+    c.retrievability - (weaknessOf ? WEAK_BOOST * weaknessOf(c) : 0);
   return [...cards].sort((a, b) => {
     if (rank(a) !== rank(b)) return rank(a) - rank(b);
-    if (a.retrievability !== b.retrievability)
-      return a.retrievability - b.retrievability;
+    const sa = score(a);
+    const sb = score(b);
+    if (sa !== sb) return sa - sb;
     return a.due.getTime() - b.due.getTime();
   });
 }
@@ -78,8 +99,9 @@ export function buildQueue(
   cards: QueueCard[],
   now: Date,
   opts: QueueOptions = DEFAULT_QUEUE_OPTIONS,
+  weaknessOf?: WeaknessLookup,
 ): BuiltQueue {
-  const due = prioritize(dueCards(cards, now));
+  const due = prioritize(dueCards(cards, now), weaknessOf);
   const reviews = due.slice(0, opts.maxReviews);
   return {
     reviews,

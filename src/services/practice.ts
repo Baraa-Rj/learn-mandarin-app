@@ -53,7 +53,12 @@ async function lessonExerciseInput(
         pinyin: s.pinyin,
         english: s.english,
       };
-      sentences.push({ itemId: s.id, blankWord: v.simplified, sentence });
+      sentences.push({
+        itemId: s.id,
+        blankWord: v.simplified,
+        blankVocabId: v.id,
+        sentence,
+      });
     }
   }
 

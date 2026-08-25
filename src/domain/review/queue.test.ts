@@ -87,3 +87,37 @@ describe("buildQueue", () => {
     expect(q.newAllowed).toBe(DEFAULT_QUEUE_OPTIONS.maxNew);
   });
 });
+
+describe("prioritize with weakness bias (Phase 2)", () => {
+  it("surfaces a weak item ahead of an equally-due, equally-fresh strong item", () => {
+    const strong = card({ id: "strong", itemId: "s", retrievability: 0.9 });
+    const weak = card({ id: "weak", itemId: "w", retrievability: 0.9 });
+    const weaknessOf = (c: QueueCard) => (c.itemId === "w" ? 1 : 0);
+    const order = prioritize([strong, weak], weaknessOf).map((c) => c.id);
+    expect(order[0]).toBe("weak");
+  });
+
+  it("does not let weakness override real forgetting urgency", () => {
+    // A near-forgotten strong card still beats a barely-due weak card.
+    const forgettingStrong = card({ id: "urgent", itemId: "s", retrievability: 0.3 });
+    const freshWeak = card({ id: "weak", itemId: "w", retrievability: 0.95 });
+    const weaknessOf = (c: QueueCard) => (c.itemId === "w" ? 1 : 0);
+    const order = prioritize([freshWeak, forgettingStrong], weaknessOf).map((c) => c.id);
+    expect(order[0]).toBe("urgent");
+  });
+
+  it("without a weakness lookup, ordering is unchanged", () => {
+    const a = card({ id: "a", retrievability: 0.4 });
+    const b = card({ id: "b", retrievability: 0.8 });
+    expect(prioritize([b, a]).map((c) => c.id)).toEqual(["a", "b"]);
+  });
+
+  it("buildQueue threads the weakness lookup", () => {
+    const strong = card({ id: "strong", itemId: "s", retrievability: 0.9 });
+    const weak = card({ id: "weak", itemId: "w", retrievability: 0.9 });
+    const q = buildQueue([strong, weak], NOW, DEFAULT_QUEUE_OPTIONS, (c) =>
+      c.itemId === "w" ? 1 : 0,
+    );
+    expect(q.reviews[0].id).toBe("weak");
+  });
+});

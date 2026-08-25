@@ -11,6 +11,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/learn", label: "Learn", enabled: true },
   { href: "/hanzi", label: "Hanzi", enabled: true },
   { href: "/review", label: "Review", enabled: true },
+  { href: "/tones", label: "Tones", enabled: true },
   { href: "/listen", label: "Listen", enabled: true },
   { href: "/speak", label: "Speak", enabled: true },
   { href: "/read", label: "Read", enabled: false },

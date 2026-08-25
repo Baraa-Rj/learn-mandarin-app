@@ -12,6 +12,7 @@ import {
   DEFAULT_QUEUE_OPTIONS,
   type QueueCard,
 } from "@/domain/review/queue";
+import { mistakeWeights } from "./weakness";
 import { reviewXp } from "@/domain/gamification/xp";
 import { dayKey } from "@/domain/gamification/day";
 import type { GameFeedback } from "@/domain/gamification/events";
@@ -145,7 +146,10 @@ export async function getReviewQueue(
   userId: string,
   now: Date = new Date(),
 ): Promise<ReviewQueueResult> {
-  const rows = await prisma.reviewCard.findMany({ where: { userId } });
+  const [rows, weights] = await Promise.all([
+    prisma.reviewCard.findMany({ where: { userId } }),
+    mistakeWeights(userId),
+  ]);
 
   const queueCards: QueueCard[] = rows.map((r) => ({
     id: r.id,
@@ -157,7 +161,12 @@ export async function getReviewQueue(
     retrievability: retrievability(toCardState(r), now),
   }));
 
-  const built = buildQueue(queueCards, now, DEFAULT_QUEUE_OPTIONS);
+  // Weakness decides *what* deserves extra priority among due cards; FSRS still
+  // decides *when* cards are due (§2, Phase 2). The lookup nudges weak items up
+  // the order without pulling not-yet-due cards forward.
+  const built = buildQueue(queueCards, now, DEFAULT_QUEUE_OPTIONS, (card) =>
+    weights.get(`${card.itemType}:${card.itemId}`) ?? 0,
+  );
   const byId = new Map(rows.map((r) => [r.id, r]));
 
   const items: ReviewItemView[] = [];
