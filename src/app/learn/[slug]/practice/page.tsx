@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { prisma } from "@/db/prisma";
 import {
   buildLessonPractice,
   getPracticeDifficulty,
   toClientExercise,
 } from "@/services/practice";
 import { getLearningPath } from "@/services/path";
+import type { PinyinMode } from "@/domain/profile/types";
 
 export default async function PracticePage({
   params,
@@ -18,11 +20,16 @@ export default async function PracticePage({
   if (!session?.user?.id) redirect(`/login?callbackUrl=/learn/${slug}/practice`);
 
   const difficulty = await getPracticeDifficulty(session.user.id);
-  const [set, path] = await Promise.all([
+  const [set, path, profile] = await Promise.all([
     buildLessonPractice(slug, difficulty),
     getLearningPath(session.user.id),
+    prisma.profile.findUnique({
+      where: { userId: session.user.id },
+      select: { pinyinMode: true },
+    }),
   ]);
   if (!set) notFound();
+  const pinyinMode = (profile?.pinyinMode ?? "always") as PinyinMode;
 
   const clientExercises = set.exercises.map(toClientExercise);
 
@@ -50,6 +57,7 @@ export default async function PracticePage({
         /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
         exercises={clientExercises as any}
         difficulty={difficulty}
+        pinyinMode={pinyinMode}
         nextHref={nextLesson ? `/learn/${nextLesson.slug}` : undefined}
         nextTitle={nextLesson?.title}
       />

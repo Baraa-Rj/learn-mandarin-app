@@ -12,6 +12,8 @@ import {
   type Difficulty,
 } from "@/domain/exercises/difficulty";
 import { TONE_INFO } from "@/domain/pinyin/tone";
+import { showScaffoldPinyin, pinyinToggleable } from "@/domain/pinyin/scaffold";
+import type { PinyinMode } from "@/domain/profile/types";
 import type { GameFeedback } from "@/domain/gamification/events";
 import { SpeakButton } from "@/components/audio/SpeakButton";
 import { useSpeech } from "@/components/audio/useSpeech";
@@ -25,7 +27,7 @@ type McqVariant =
 
 interface ClientExercise {
   id: string;
-  kind: "mcq" | "fill_blank" | "word_order" | "translate" | "tone_id";
+  kind: "mcq" | "fill_blank" | "word_order" | "translate" | "tone_id" | "tone_sequence";
   instruction: string;
   variant?: McqVariant;
   prompt?: string;
@@ -41,6 +43,18 @@ interface ClientExercise {
   hanzi?: string;
   pinyinPlain?: string;
   audioText?: string;
+  // tone_sequence (the `tones` answer is stripped server-side)
+  chars?: string[];
+}
+
+// Kinds whose correct answer is Chinese worth hearing after answering (§16).
+const HEARABLE_ANSWER = new Set(["fill_blank", "word_order", "translate"]);
+function feedbackAudioText(ex: ClientExercise, expected: string): string | null {
+  if (HEARABLE_ANSWER.has(ex.kind)) return expected;
+  // pinyin→char / sound→char: the expected answer is a character.
+  if (ex.kind === "mcq" && (ex.variant === "pinyin_to_char" || ex.variant === "sound_to_char"))
+    return expected;
+  return null;
 }
 
 /** Choices are Chinese characters for these directions (render in hanzi font). */
@@ -59,18 +73,21 @@ const KIND_LABEL: Record<ClientExercise["kind"], string> = {
   word_order: "Build the sentence",
   translate: "Translate",
   tone_id: "Tone",
+  tone_sequence: "Tone sequence",
 };
 
 export function PracticeRunner({
   slug,
   exercises,
   difficulty = "core",
+  pinyinMode = "always",
   nextHref,
   nextTitle,
 }: {
   slug: string;
   exercises: ClientExercise[];
   difficulty?: Difficulty;
+  pinyinMode?: PinyinMode;
   nextHref?: string;
   nextTitle?: string;
 }) {
@@ -85,6 +102,13 @@ export function PracticeRunner({
   const [streak, setStreak] = useState(0);
   const [sessionXp, setSessionXp] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
+  // Per-question pinyin reveal (on_request mode only).
+  const [pinyinRevealed, setPinyinRevealed] = useState(false);
+  // Per-syllable tone picks for tone_sequence, sized to the current question.
+  const [toneSeq, setToneSeq] = useState<(number | null)[]>(() =>
+    exercises[0]?.chars ? new Array(exercises[0].chars.length).fill(null) : [],
+  );
+  const showPinyin = showScaffoldPinyin(pinyinMode, pinyinRevealed);
 
   const sfx = useSfx();
   const haptics = useHaptics();
@@ -107,6 +131,7 @@ export function PracticeRunner({
   useEffect(() => {
     const audioFirst =
       ex?.kind === "tone_id" ||
+      ex?.kind === "tone_sequence" ||
       (ex?.kind === "mcq" && ex.variant === "sound_to_char");
     if (audioFirst && ex?.audioText && ttsSupported) {
       speak(ex.audioText, "normal");
@@ -227,6 +252,7 @@ export function PracticeRunner({
   }
 
   function next() {
+    const nextEx = exercises[index + 1];
     setIndex((i) => i + 1);
     setResponse("");
     setOrder([]);
@@ -234,6 +260,9 @@ export function PracticeRunner({
     setSelected(null);
     setAttemptsThisQ(0);
     setFlash(null);
+    // Reset per-question scaffolding state for the upcoming question.
+    setPinyinRevealed(false);
+    setToneSeq(nextEx?.chars ? new Array(nextEx.chars.length).fill(null) : []);
   }
 
   function retry() {
@@ -242,6 +271,7 @@ export function PracticeRunner({
     setResponse("");
     setOrder([]);
     setFlash(null);
+    setToneSeq(ex?.chars ? new Array(ex.chars.length).fill(null) : []);
   }
 
   const progressPct = Math.round((index / exercises.length) * 100);
@@ -294,9 +324,26 @@ export function PracticeRunner({
               <>
                 {/* meaning + char_to_pinyin both show the hanzi prompt */}
                 <p className="hanzi text-3xl font-semibold">{ex.prompt}</p>
-                {/* Only show pinyin when it isn't the answer being asked for. */}
-                {ex.variant !== "char_to_pinyin" && ex.promptPinyin && (
-                  <p className="text-[var(--accent)]">{ex.promptPinyin}</p>
+                {/* Pinyin here is a scaffold (not the answer being asked for), so
+                    it fades with the learner's pinyin mode (§7). */}
+                {ex.variant !== "char_to_pinyin" &&
+                  ex.promptPinyin &&
+                  (showPinyin ? (
+                    <p className="text-[var(--accent)]">{ex.promptPinyin}</p>
+                  ) : pinyinToggleable(pinyinMode) ? (
+                    <button
+                      type="button"
+                      className="text-xs text-[var(--muted)] underline"
+                      onClick={() => setPinyinRevealed(true)}
+                    >
+                      show pinyin
+                    </button>
+                  ) : null)}
+                {/* Hearing the word doesn't reveal its meaning — reinforcement. */}
+                {ex.variant === "meaning" && ex.prompt && (
+                  <div className="flex justify-center mt-1">
+                    <SpeakButton text={ex.prompt} />
+                  </div>
                 )}
               </>
             )}
@@ -305,10 +352,25 @@ export function PracticeRunner({
         {ex.kind === "fill_blank" && (
           <div>
             <p className="hanzi text-2xl">{ex.sentence}</p>
-            {/* Extra pinyin scaffolding when the learner is being supported (§20). */}
-            {difficulty === "supported" && ex.pinyin && (
-              <p className="text-[var(--accent)] text-sm mt-1">{ex.pinyin}</p>
-            )}
+            {/* Pinyin scaffolding fades with the learner's mode (§7); supported
+                difficulty leans on it, but "never" still suppresses it (§20). */}
+            {ex.pinyin &&
+              (showPinyin ||
+                (difficulty === "supported" && pinyinMode !== "never")) && (
+                <p className="text-[var(--accent)] text-sm mt-1">{ex.pinyin}</p>
+              )}
+            {ex.pinyin &&
+              !showPinyin &&
+              difficulty !== "supported" &&
+              pinyinToggleable(pinyinMode) && (
+                <button
+                  type="button"
+                  className="text-xs text-[var(--muted)] underline mt-1"
+                  onClick={() => setPinyinRevealed(true)}
+                >
+                  show pinyin
+                </button>
+              )}
             <p className="text-sm text-[var(--muted)] mt-1">{ex.english}</p>
           </div>
         )}
@@ -328,6 +390,67 @@ export function PracticeRunner({
             <div className="flex justify-center">
               {ex.audioText && <SpeakButton text={ex.audioText} />}
             </div>
+          </div>
+        )}
+        {ex.kind === "tone_sequence" && (
+          <div className="text-center space-y-2">
+            <p className="hanzi text-5xl font-semibold">{ex.hanzi}</p>
+            {ex.pinyinPlain && (
+              <p className="text-[var(--muted)] text-sm">
+                {ex.pinyinPlain}
+                <span className="opacity-60"> — tone of each syllable?</span>
+              </p>
+            )}
+            <div className="flex justify-center">
+              {ex.audioText && <SpeakButton text={ex.audioText} />}
+            </div>
+          </div>
+        )}
+
+        {/* Tone sequence — one tone picker per syllable (§12) */}
+        {ex.kind === "tone_sequence" && ex.chars && (
+          <div className="space-y-2">
+            {ex.chars.map((ch, si) => (
+              <div key={si} className="flex items-center gap-2">
+                <span className="hanzi text-2xl w-8 text-center">{ch}</span>
+                <div className="grid grid-cols-5 gap-1 flex-1">
+                  {["1", "2", "3", "4", "0"].map((t) => {
+                    const tn = Number(t);
+                    const picked = toneSeq[si] === tn;
+                    const info = TONE_INFO[tn];
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        disabled={!!feedback || submitting}
+                        className={`btn py-1 text-sm ${picked ? "btn-accent" : ""}`}
+                        title={info?.label}
+                        onClick={() =>
+                          setToneSeq((s) =>
+                            s.map((v, i) => (i === si ? tn : v)),
+                          )
+                        }
+                      >
+                        <span aria-hidden>{info?.contour}</span>{" "}
+                        {t === "0" ? "·" : t}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <button
+              className="btn btn-primary w-full"
+              disabled={
+                !!feedback ||
+                toneSeq.length === 0 ||
+                toneSeq.some((t) => t === null) ||
+                submitting
+              }
+              onClick={() => submit(toneSeq.map((t) => t ?? 0).join(","))}
+            >
+              Check
+            </button>
           </div>
         )}
 
@@ -509,12 +632,25 @@ export function PracticeRunner({
                         {TONE_INFO[Number(feedback.expected)]?.contour}
                       </span>
                     </span>
+                  ) : ex.kind === "tone_sequence" ? (
+                    <span className="font-semibold">
+                      {feedback.expected
+                        .split(",")
+                        .map((t) => TONE_INFO[Number(t)]?.label ?? t)
+                        .join(" → ")}
+                    </span>
                   ) : (
                     <span className="hanzi font-semibold">
                       {feedback.expected}
                     </span>
                   )}
                 </p>
+                {/* Hear the correct Chinese answer (§16, §26). */}
+                {feedbackAudioText(ex, feedback.expected) && (
+                  <div className="mt-2">
+                    <SpeakButton text={feedbackAudioText(ex, feedback.expected)!} />
+                  </div>
+                )}
                 <p className="text-[var(--muted)] mt-1">
                   Saved to your review deck — you&apos;ll see it again. Give it
                   another try now to lock it in.

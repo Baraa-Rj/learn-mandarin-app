@@ -116,6 +116,19 @@ async function resolveItemView(
         pinyin: l.promptPinyin,
       };
     }
+    case "sentence": {
+      const s = await prisma.sentence.findUnique({ where: { id: row.itemId } });
+      if (!s) return null;
+      // English → produce the Chinese sentence (recall). Pinyin scaffolds it.
+      return {
+        cardId: row.id,
+        itemType: row.itemType,
+        dimension: row.dimension,
+        prompt: s.english,
+        answer: s.simplified,
+        pinyin: s.pinyin,
+      };
+    }
     default:
       return null;
   }
@@ -212,11 +225,25 @@ export async function gradeCard(
   return { next, feedback };
 }
 
+// Content types that resolve to a promptable review card (see resolveItemView).
+// A mistake on any of these can safely enter the SRS deck; other item types are
+// logged as mistakes only (no unrenderable cards).
+export const REVIEWABLE_ITEM_TYPES = new Set([
+  "vocabulary",
+  "character",
+  "grammar",
+  "sentence",
+  "listening",
+]);
+
 /**
- * Add a single content item to the learner's review deck from the dictionary
- * (§50). Idempotent; returns whether a new card was created.
+ * The canonical way to put an (item, dimension) into the learner's SRS deck.
+ * Idempotent; returns whether a new card was created. This is the single review
+ * entry point — the lesson introducer, dictionary "add", and the mistake→review
+ * pipeline all funnel through here so there is exactly one card-creation path
+ * (§57), never three divergent copies.
  */
-export async function addItemToReview(
+export async function ensureReviewCard(
   userId: string,
   itemType: string,
   itemId: string,
@@ -248,4 +275,17 @@ export async function addItemToReview(
     },
   });
   return { created: true };
+}
+
+/**
+ * Add a single content item to the learner's review deck from the dictionary
+ * (§50). Thin alias over {@link ensureReviewCard}.
+ */
+export async function addItemToReview(
+  userId: string,
+  itemType: string,
+  itemId: string,
+  dimension = "recognition",
+): Promise<{ created: boolean }> {
+  return ensureReviewCard(userId, itemType, itemId, dimension);
 }

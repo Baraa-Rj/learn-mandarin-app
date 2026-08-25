@@ -2,33 +2,38 @@
 
 import { useState } from "react";
 import type { PinyinMode } from "@/domain/profile/types";
+import { showScaffoldPinyin, pinyinToggleable } from "@/domain/pinyin/scaffold";
 
 /**
- * Pinyin scaffolding (§7). Renders the Chinese always; pinyin visibility follows
- * the learner's mode: always shown, revealed on click, or never — gradually
- * shifting the learner toward reading characters directly.
+ * Canonical scaffolding-pinyin renderer (§7). Always renders the Chinese; pinyin
+ * visibility follows the learner's mode via the shared {@link showScaffoldPinyin}
+ * logic — always shown, revealed on request, or never — gradually shifting the
+ * learner toward reading characters directly. Used on learning surfaces (lesson
+ * study) so the setting actually changes what the learner sees.
  */
 export function PinyinText({
   hanzi,
   pinyin,
   mode,
   className = "",
+  hanziClassName = "hanzi",
 }: {
   hanzi: string;
   pinyin?: string;
   mode: PinyinMode;
   className?: string;
+  hanziClassName?: string;
 }) {
   const [revealed, setRevealed] = useState(false);
-  const showPinyin = mode === "always" || (mode === "on_request" && revealed);
+  const showPinyin = showScaffoldPinyin(mode, revealed);
 
   return (
     <span className={className}>
-      <span className="hanzi">{hanzi}</span>
+      <span className={hanziClassName}>{hanzi}</span>
       {pinyin && showPinyin && (
         <span className="text-[var(--accent)] ml-2 text-sm">{pinyin}</span>
       )}
-      {pinyin && mode === "on_request" && !revealed && (
+      {pinyin && pinyinToggleable(mode) && !revealed && (
         <button
           type="button"
           onClick={() => setRevealed(true)}

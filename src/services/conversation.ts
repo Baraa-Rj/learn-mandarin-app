@@ -7,7 +7,8 @@ import type {
   Difficulty,
   TutorReply,
 } from "@/ai";
-import { recordMistake } from "./mistakes";
+import type { Correction } from "@/ai";
+import { recordMistakeWithReview } from "./mistakes";
 import { recordSkillAttempt } from "./skills";
 
 export interface ScenarioView {
@@ -106,9 +107,15 @@ export async function conversationFeedback(
   });
 
   for (const c of feedback.corrections) {
-    await recordMistake(userId, {
+    const item = await resolveConversationItem(c);
+    // Map the correction to a real content row when we can (grammar point or a
+    // vocabulary word it involves) so it re-enters review; otherwise log the
+    // correction as an item-less mistake keyed by its improved form.
+    await recordMistakeWithReview(userId, {
       type: c.type || "conversation",
-      pattern: c.improved || c.original,
+      itemType: item?.itemType,
+      itemId: item?.itemId,
+      pattern: item ? "" : c.improved || c.original,
       exampleWrong: c.original,
       exampleRight: c.improved,
       source: "conversation",
@@ -124,4 +131,31 @@ export async function conversationFeedback(
   });
 
   return feedback;
+}
+
+/**
+ * Best-effort mapping of a free-form conversation correction to a reviewable
+ * content row (§6). Prefers a grammar point named by the correction's `type`,
+ * then the longest vocabulary word appearing in the corrected phrase. Returns
+ * null when nothing matches — the correction is still logged as a mistake.
+ */
+async function resolveConversationItem(
+  c: Correction,
+): Promise<{ itemType: string; itemId: string } | null> {
+  if (c.type) {
+    const g = await prisma.grammarPoint.findUnique({ where: { slug: c.type } });
+    if (g) return { itemType: "grammar", itemId: g.id };
+  }
+  const phrase = c.improved || c.original;
+  if (phrase) {
+    const vocab = await prisma.vocabulary.findMany({
+      select: { id: true, simplified: true },
+    });
+    // Longest matching word wins (most specific weakness).
+    const hit = vocab
+      .filter((v) => phrase.includes(v.simplified))
+      .sort((a, b) => b.simplified.length - a.simplified.length)[0];
+    if (hit) return { itemType: "vocabulary", itemId: hit.id };
+  }
+  return null;
 }

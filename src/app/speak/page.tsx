@@ -19,9 +19,22 @@ export default async function SpeakPage() {
 
   const targets: SpeakTarget[] = [];
   for (const v of vocab) {
-    targets.push({ hanzi: v.simplified, pinyin: v.pinyin, english: v.definition });
+    targets.push({
+      hanzi: v.simplified,
+      pinyin: v.pinyin,
+      english: v.definition,
+      itemType: "vocabulary",
+      itemId: v.id,
+    });
     const s = v.sentences[0];
-    if (s) targets.push({ hanzi: s.simplified, pinyin: s.pinyin, english: s.english });
+    if (s)
+      targets.push({
+        hanzi: s.simplified,
+        pinyin: s.pinyin,
+        english: s.english,
+        itemType: "sentence",
+        itemId: s.id,
+      });
   }
 
   return (

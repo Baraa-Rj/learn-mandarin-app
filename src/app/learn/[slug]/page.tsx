@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { prisma } from "@/db/prisma";
 import { getLessonStudy } from "@/services/learn";
 import { StartReviewsButton } from "@/components/study/StartReviewsButton";
 import { SpeakButton } from "@/components/audio/SpeakButton";
+import { Markdown } from "@/components/content/Markdown";
+import { PinyinText } from "@/components/PinyinText";
+import type { PinyinMode } from "@/domain/profile/types";
 
 export default async function LessonStudyPage({
   params,
@@ -14,6 +18,16 @@ export default async function LessonStudyPage({
 
   const lesson = await getLessonStudy(slug);
   if (!lesson) notFound();
+
+  // Pinyin scaffolding (§7): in "never" mode, fade pinyin from study material so
+  // the learner reads characters directly. Pinyin remains available in the
+  // dictionary and via audio.
+  const profile = await prisma.profile.findUnique({
+    where: { userId: session.user.id },
+    select: { pinyinMode: true },
+  });
+  const pinyinMode = (profile?.pinyinMode ?? "always") as PinyinMode;
+  const showPinyin = pinyinMode !== "never";
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
@@ -29,7 +43,7 @@ export default async function LessonStudyPage({
           {lesson.foundation.map((section) => (
             <div key={section.heading} className="card">
               <h3 className="font-semibold">{section.heading}</h3>
-              <p className="mt-1 text-sm whitespace-pre-line">{section.body}</p>
+              <Markdown text={section.body} className="mt-1 text-sm" />
               {section.examples && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {section.examples.map((ex, i) => (
@@ -54,10 +68,14 @@ export default async function LessonStudyPage({
           {lesson.items.map((item) => (
             <div key={`${item.itemType}-${item.id}`} className="card">
               <div className="flex items-baseline gap-3 flex-wrap">
-                <span className="hanzi text-2xl font-semibold">{item.primary}</span>
-                {item.pinyin && (
-                  <span className="text-[var(--accent)]">{item.pinyin}</span>
-                )}
+                {/* Canonical scaffolding pinyin: honours always/on_request/never
+                    (§7). Character always shows; pinyin fades with the mode. */}
+                <PinyinText
+                  hanzi={item.primary}
+                  pinyin={item.pinyin}
+                  mode={pinyinMode}
+                  hanziClassName="hanzi text-2xl font-semibold"
+                />
                 <span className="text-[var(--muted)]">{item.meaning}</span>
                 <span className="pill ml-auto">{item.itemType}</span>
               </div>
@@ -90,7 +108,9 @@ export default async function LessonStudyPage({
                   {item.extra.examples.map((ex, i) => (
                     <li key={i} className="text-sm">
                       <span className="hanzi">{ex.simplified}</span>{" "}
-                      <span className="text-[var(--accent)]">{ex.pinyin}</span>{" "}
+                      {showPinyin && (
+                        <span className="text-[var(--accent)]">{ex.pinyin}</span>
+                      )}{" "}
                       <span className="text-[var(--muted)]">— {ex.english}</span>
                     </li>
                   ))}

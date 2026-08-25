@@ -4,7 +4,7 @@ import { normalize } from "@/domain/exercises/grade";
 import { XP } from "@/domain/gamification/xp";
 import { dayKey } from "@/domain/gamification/day";
 import type { GameFeedback } from "@/domain/gamification/events";
-import { recordMistake } from "./mistakes";
+import { recordMistakeWithReview } from "./mistakes";
 import { recordSkillAttempt } from "./skills";
 import { recordActivity } from "./gamification";
 
@@ -63,9 +63,10 @@ export async function gradeListening(
 
   await recordSkillAttempt(userId, "listening", correct);
   if (!correct) {
-    await recordMistake(userId, {
+    // Record the mistake AND put the item in the review deck — the completion
+    // screen promises "missed items are in your review deck", so it must be true.
+    await recordMistakeWithReview(userId, {
       type: "listening",
-      pattern: ex.slug,
       itemType: "listening",
       itemId: ex.id,
       exampleWrong: response,
