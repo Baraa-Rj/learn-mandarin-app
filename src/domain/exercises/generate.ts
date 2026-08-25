@@ -5,6 +5,7 @@ import type {
   TranslateExercise,
   WordOrderExercise,
 } from "./types";
+import type { Difficulty } from "./difficulty";
 
 // Deterministic PRNG (mulberry32) so generated exercises are reproducible and
 // testable — same seed, same exercise.
@@ -148,13 +149,48 @@ export interface LessonExerciseInput {
 
 /**
  * Build a mixed exercise set for a lesson, progressing controlled → productive
- * (§14). Deterministic given the seed.
+ * (§14). Deterministic given (input, seed, difficulty) so it can be rebuilt for
+ * authoritative grading. Difficulty (§20) reshapes the recognition↔production
+ * balance:
+ *  - supported: recognition-first — MCQ for every word, then guided fill-blank +
+ *    word-order per sentence (no open translation yet).
+ *  - core: the balanced default (unchanged).
+ *  - stretch: production-first — MCQ only for a few words, then fill-blank +
+ *    word-order + open translation per sentence.
  */
 export function buildExerciseSet(
   input: LessonExerciseInput,
   seed = 1,
+  difficulty: Difficulty = "core",
 ): Exercise[] {
   const exercises: Exercise[] = [];
+
+  if (difficulty === "supported") {
+    input.vocab.forEach((v, i) => {
+      exercises.push(genMcqMeaning(v, input.vocab, seed + i));
+    });
+    input.sentences.forEach((s, i) => {
+      exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId));
+      exercises.push(genWordOrder(s.sentence, s.itemId, seed + 100 + i));
+    });
+    return exercises;
+  }
+
+  if (difficulty === "stretch") {
+    // Recognition is easy for a strong learner — only a few MCQs to warm up.
+    const mcqCount = Math.max(1, Math.ceil(input.vocab.length / 3));
+    input.vocab.forEach((v, i) => {
+      if (i < mcqCount) exercises.push(genMcqMeaning(v, input.vocab, seed + i));
+    });
+    input.sentences.forEach((s, i) => {
+      exercises.push(genFillBlank(s.sentence, s.blankWord, s.itemId));
+      exercises.push(genWordOrder(s.sentence, s.itemId, seed + 100 + i));
+      exercises.push(genTranslateEn2Zh(s.sentence, s.itemId));
+    });
+    return exercises;
+  }
+
+  // core (default) — unchanged balanced mix.
   input.vocab.forEach((v, i) => {
     exercises.push(genMcqMeaning(v, input.vocab, seed + i));
   });

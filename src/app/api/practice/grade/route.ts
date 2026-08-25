@@ -7,6 +7,10 @@ const schema = z.object({
   slug: z.string().min(1),
   exerciseId: z.string().min(1),
   response: z.string(),
+  // The difficulty the client was served — echoed so the server rebuilds the
+  // identical set. Difficulty only shapes which exercises exist, never
+  // correctness, so trusting the client here is safe.
+  difficulty: z.enum(["supported", "core", "stretch"]).optional(),
 });
 
 export async function POST(req: Request) {
@@ -24,6 +28,7 @@ export async function POST(req: Request) {
       parsed.data.slug,
       parsed.data.exerciseId,
       parsed.data.response,
+      parsed.data.difficulty ?? "core",
     );
     return NextResponse.json({
       correct: result.correct,

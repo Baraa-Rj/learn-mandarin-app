@@ -7,10 +7,15 @@ import {
 } from "@/domain/exercises/generate";
 import { gradeExercise } from "@/domain/exercises/grade";
 import type { Exercise } from "@/domain/exercises/types";
+import {
+  difficultyFor,
+  type Difficulty,
+} from "@/domain/exercises/difficulty";
 import { newCardState } from "@/domain/srs/scheduler";
 import { XP } from "@/domain/gamification/xp";
 import { recordMistake, resolveMistakes } from "./mistakes";
 import { recordActivity } from "./gamification";
+import { recordSkillAttempt } from "./skills";
 
 /** Stable per-lesson seed so the client and server generate the same set. */
 function seedFromSlug(slug: string): number {
@@ -65,6 +70,7 @@ export interface PracticeSet {
 
 export async function buildLessonPractice(
   slug: string,
+  difficulty: Difficulty = "core",
 ): Promise<PracticeSet | null> {
   const lesson = await prisma.lesson.findUnique({ where: { slug } });
   if (!lesson) return null;
@@ -76,8 +82,25 @@ export async function buildLessonPractice(
     slug,
     title: lesson.title,
     seed,
-    exercises: buildExerciseSet(input, seed),
+    exercises: buildExerciseSet(input, seed, difficulty),
   };
+}
+
+/**
+ * Choose the adaptive difficulty for this learner (§20) from their rolling
+ * accuracy across the skills that practice trains. Deterministic given the
+ * stored skill state; the page uses it to build the set and the client echoes it
+ * back at grade time so the rebuilt set matches.
+ */
+export async function getPracticeDifficulty(userId: string): Promise<Difficulty> {
+  const skills = await prisma.skill.findMany({
+    where: { userId, key: { in: ["vocabulary", "grammar", "production"] } },
+    select: { attempts: true, correct: true },
+  });
+  const attempts = skills.reduce((n, s) => n + s.attempts, 0);
+  const correct = skills.reduce((n, s) => n + s.correct, 0);
+  const accuracy = attempts > 0 ? (correct / attempts) * 100 : 0;
+  return difficultyFor({ attempts, accuracy });
 }
 
 /** Client-safe exercise: strips the answer so it can't be read from the wire. */
@@ -104,13 +127,25 @@ export async function gradeLessonExercise(
   slug: string,
   exerciseId: string,
   response: string,
+  difficulty: Difficulty = "core",
 ) {
-  const set = await buildLessonPractice(slug);
+  // Rebuild with the SAME difficulty the client was served so the exercise id
+  // resolves to the identical exercise (authoritative grading, §20).
+  const set = await buildLessonPractice(slug, difficulty);
   if (!set) throw new Error("Practice set not found");
   const exercise = set.exercises.find((e) => e.id === exerciseId);
   if (!exercise) throw new Error("Exercise not found");
 
   const result = gradeExercise(exercise, response);
+
+  // Feed the result into the skill this exercise trains so the weakness
+  // dashboard (§34) and the adaptive signal (§20) actually respond to practice.
+  await recordSkillAttempt(
+    userId,
+    exercise.skill,
+    result.correct,
+    exercise.skill === "production" ? "micro" : "macro",
+  );
 
   if (!result.correct && result.mistake) {
     await recordMistake(userId, {

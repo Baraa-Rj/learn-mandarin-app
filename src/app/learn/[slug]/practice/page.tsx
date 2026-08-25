@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { buildLessonPractice, toClientExercise } from "@/services/practice";
+import {
+  buildLessonPractice,
+  getPracticeDifficulty,
+  toClientExercise,
+} from "@/services/practice";
 import { getLearningPath } from "@/services/path";
 
 export default async function PracticePage({
@@ -13,8 +17,9 @@ export default async function PracticePage({
   const { slug } = await params;
   if (!session?.user?.id) redirect(`/login?callbackUrl=/learn/${slug}/practice`);
 
+  const difficulty = await getPracticeDifficulty(session.user.id);
   const [set, path] = await Promise.all([
-    buildLessonPractice(slug),
+    buildLessonPractice(slug, difficulty),
     getLearningPath(session.user.id),
   ]);
   if (!set) notFound();
@@ -44,6 +49,7 @@ export default async function PracticePage({
         slug={slug}
         /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
         exercises={clientExercises as any}
+        difficulty={difficulty}
         nextHref={nextLesson ? `/learn/${nextLesson.slug}` : undefined}
         nextTitle={nextLesson?.title}
       />

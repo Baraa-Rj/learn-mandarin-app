@@ -7,6 +7,10 @@ import { useHaptics } from "@/lib/audio/useHaptics";
 import { useGameFeedback } from "@/components/gamification/GamificationProvider";
 import { CountUp } from "@/components/gamification/CountUp";
 import { normalize } from "@/domain/exercises/grade";
+import {
+  DIFFICULTY_META,
+  type Difficulty,
+} from "@/domain/exercises/difficulty";
 import type { GameFeedback } from "@/domain/gamification/events";
 
 // Client-side exercise shape (answers stripped server-side).
@@ -37,11 +41,13 @@ const KIND_LABEL: Record<ClientExercise["kind"], string> = {
 export function PracticeRunner({
   slug,
   exercises,
+  difficulty = "core",
   nextHref,
   nextTitle,
 }: {
   slug: string;
   exercises: ClientExercise[];
+  difficulty?: Difficulty;
   nextHref?: string;
   nextTitle?: string;
 }) {
@@ -147,7 +153,7 @@ export function PracticeRunner({
     const res = await fetch("/api/practice/grade", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, exerciseId: ex.id, response: value }),
+      body: JSON.stringify({ slug, exerciseId: ex.id, response: value, difficulty }),
     });
     const data: { correct: boolean; expected: string; feedback?: GameFeedback } =
       await res.json();
@@ -218,6 +224,15 @@ export function PracticeRunner({
         <div className="bar-track">
           <div className="bar-fill" style={{ width: `${Math.max(2, progressPct)}%` }} />
         </div>
+        {difficulty !== "core" && (
+          <p
+            className="text-xs text-[var(--muted)] mt-1"
+            title={DIFFICULTY_META[difficulty].blurb}
+          >
+            🎚️ Adaptive: <span className="font-semibold">{DIFFICULTY_META[difficulty].label}</span>{" "}
+            — {DIFFICULTY_META[difficulty].blurb}
+          </p>
+        )}
       </div>
 
       <div className="card space-y-4 enter-up" key={ex.id}>
@@ -235,6 +250,10 @@ export function PracticeRunner({
         {ex.kind === "fill_blank" && (
           <div>
             <p className="hanzi text-2xl">{ex.sentence}</p>
+            {/* Extra pinyin scaffolding when the learner is being supported (§20). */}
+            {difficulty === "supported" && ex.pinyin && (
+              <p className="text-[var(--accent)] text-sm mt-1">{ex.pinyin}</p>
+            )}
             <p className="text-sm text-[var(--muted)] mt-1">{ex.english}</p>
           </div>
         )}
