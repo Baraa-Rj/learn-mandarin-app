@@ -8,8 +8,7 @@ not just passing HSK tests.
 
 > **Status:** Phase 1 MVP. The full product vision (§1–§69 of the brief) is a
 > multi-year build; what's implemented is a genuinely working end-to-end learning
-> loop with a coherent seed curriculum. See **Known limitations** below and
-> `.claude/plans/build-a-complete-nested-tome.md` for the roadmap.
+> loop with a coherent seed curriculum. See **Known limitations** below.
 
 ## Stack
 
